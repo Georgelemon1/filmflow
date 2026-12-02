@@ -73,6 +73,55 @@ export const AUDIO_MODELS = {
     formats: ['wav', 'mp3', 'pcm', 'ogg_opus'],
   },
 };
+
+/**
+ * Seed Audio 1.5 —— **方舟**的音频创作模型（2026-12-02 接，用户已开通）。
+ *
+ * ⚠ 它跟「豆包语音」那条线完全不同，别再把 key 弄混：
+ *   · 主机：`ark.cn-beijing.volces.com/api/v3`（方舟），用的是 **ARK_API_KEY（ark-…）**
+ *   · 端点：`POST /contents/generations`（同步，不是 /tasks）
+ *   · 体：`{ model, content:[{type:'text', text:'…'}] }`
+ *   · 返回：`{ id, model, content:{ audios:[{ url }] }, usage:{ duration_ms, final_duration_ms } }`
+ *           URL 是 TOS 签名地址，要下载下来存本地
+ * 实测（2026-12-02）：HTTP 200，WAV，112KB。
+ * 模型 id 来自方舟 `/api/v3/models`：`doubao-seed-audio-1-5-261128`（name=doubao-seed-audio-1-5）。
+ * 版本号带上日期后缀，官方出新版时改这一个字段即可。
+ */
+export const AUDIO15_MODELS = {
+  'seed-audio-1.5': {
+    label: 'Doubao-音频生成-1.5（Seed Audio 1.5）',
+    model: 'doubao-seed-audio-1-5-261128',
+    kind: 'ark-audio',
+    maxSec: 360,
+    formats: ['wav'],
+  },
+};
+
+/**
+ * 语音合成大模型 3.0（Seed TTS 3.0，2026-12-02 接）。
+ *
+ * ⚠ 它跟上面的「音频生成」**不是同一条接口**：
+ *   · 端点：`POST https://openspeech.bytedance.com/api/v3/tts/unidirectional`（同步，JSON 返回）
+ *           流式版是 `…/unidirectional/sse`
+ *   · 头：`X-Api-Key` + **`X-Api-Resource-Id: seed-tts-3.0`** + `X-Api-Request-Id`
+ *   · 体：`{ user:{uid}, req_params:{ text, speaker, sample_rate, audio_params, additions } }`
+ * 依据：字节官方样例 bytedance/agentkit-samples 的 `byted-text-to-speech/scripts/text_to_speech.py`
+ *      （2026-12-02 抓原文）＋ 对真实端点逐个探测（`/api/v3/tts/sync` 404、`/unidirectional` 403=资源未开通）。
+ *
+ * ⚠ 账号侧前提：控制台要**开通「语音合成大模型 3.0」**这个资源，否则一律回
+ *   `45000030 requested resource not granted`（2026-12-02 实测：这个 key 连 2.0 也没开）。
+ */
+export const TTS3_MODELS = {
+  'seed-tts-3.0': {
+    label: 'Doubao-TTS-3.0',
+    resourceId: 'seed-tts-3.0',
+    /* 3.0 是"按字符计费"的 TTS（$20/百万字符），没有 2 分钟这种时长上限 */
+    maxChars: 3000,
+    formats: ['mp3', 'pcm', 'ogg_opus'],
+    speaker: 'zh_female_vv_uranus_bigtts',
+    kind: 'tts3',
+  },
+};
 const SPEECH_BASE = 'https://openspeech.bytedance.com';
 
 /**
@@ -129,7 +178,7 @@ async function call(base, ak, path, init = {}) {
     const msg = json?.error?.message || json?.message || text.slice(0, 200) || ('HTTP ' + res.status);
     throw new ArkError('方舟返回 ' + res.status + '：' + msg, { code: String(res.status), body: json });
   }
-  if (!json) throw new ArkError('方舟返回了非 JSON 内容', { code: 'BAD_BODY' });
+  if (!json) throw new ArkError('方舟返回了非 JSON 内容（HTTP ' + res.status + ' ' + url + '）：' + (text.slice(0, 200) || '空响应'), { code: 'BAD_BODY' });
   return json;
 }
 
@@ -145,7 +194,7 @@ export async function generateImage(opts) {
    */
   const wantImg = String(opts.model || '').trim();
   /*
-   * 老项目里存的模型值是**旧写法**（实测 示例6 十几个图片节点全是 `seedream_5.0_pro`），
+   * 老项目里存的模型值是**旧写法**（实测 测试6 十几个图片节点全是 `seedream_5.0_pro`），
    * 它既不是真 id 也不匹配 `doubao-seedream-*` ⇒ 会静默落到默认模型。
    * 2026-11-13 加别名表：旧写法 / 中文显示名 → 真 id，避免"我明明存了 5.0 pro、
    * 实际却按 5.5 出图"这种无声换模型。别名表里没有的、也不像真 id 的，才落默认。
@@ -202,7 +251,12 @@ export async function generateImage(opts) {
 export async function submitVideo(opts) {
   const model = VIDEO_MODELS[opts.model] ? opts.model : 'doubao-seedance-2-5-260628';
   const cap = VIDEO_MODELS[model];
-  const dur = Math.max(cap.durations[0], Math.min(cap.durations[1], Number(opts.durationSec) || 5));
+  /*
+   * 2026-12-02：-1 = 跟随输入视频时长（编辑任务）。
+   * 官方：编辑时 duration=-1、ratio=adaptive；延长可设 4–30。
+   */
+  const wantDur = Number(opts.durationSec);
+  const dur = wantDur === -1 ? -1 : Math.max(cap.durations[0], Math.min(cap.durations[1], wantDur || 5));
   const content = [{ type: 'text', text: String(opts.prompt || '') }];
   for (const url of opts.imageUrls || []) {
     content.push({ type: 'image_url', image_url: { url: String(url) }, role: 'reference_image' });
@@ -217,6 +271,14 @@ export async function submitVideo(opts) {
   const audioUrls = (Array.isArray(opts.audioUrls) ? opts.audioUrls : []).filter(Boolean).slice(0, 10);
   for (const url of audioUrls) {
     content.push({ type: 'audio_url', audio_url: { url: String(url) }, role: 'reference_audio' });
+  }
+  /*
+   * 参考视频（2026-12-02）：Seedance 2.5 支持最多 10 段、合计 ≤30s。
+   * 和 reference_image / reference_audio 同族，可与它们并存（与首尾帧互斥，宿主侧拦）。
+   */
+  const videoUrls = (Array.isArray(opts.videoUrls) ? opts.videoUrls : []).filter(Boolean).slice(0, 10);
+  for (const url of videoUrls) {
+    content.push({ type: 'video_url', video_url: { url: String(url) }, role: 'reference_video' });
   }
   const body = {
     model,
@@ -275,7 +337,14 @@ export async function download(url, destPath) {
   const sniff = (b) => {
     if (b[0] === 0xff && b[1] === 0xd8) return '.jpg';
     if (b[0] === 0x89 && b[1] === 0x50) return '.png';
-    if (b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46) return '.webp';
+    /* RIFF 是个"盒子"：第 8–11 字节才是真类型。WAV = 'WAVE'，WebP = 'WEBP'。
+       2026-12-02：Seed Audio 1.5 返回的 wav 被当成 .webp 存了下来（803KB 的"图"），这条就是补的。 */
+    if (b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46) {
+      const tag = Buffer.from(b.slice(8, 12)).toString('ascii');
+      if (tag === 'WAVE') return '.wav';
+      if (tag === 'WEBP') return '.webp';
+      return '.wav';
+    }
     if (b[4] === 0x66 && b[5] === 0x74 && b[6] === 0x79) return '.mp4';
     return '';
   };
@@ -310,6 +379,16 @@ export function readAccessKey(fs, file) {
  * @returns `{ audioB64, url, duration, originalDuration }`
  */
 export async function generateAudio(opts) {
+  /* 语音合成大模型 3.0 走的是另一套请求（req_params + X-Api-Resource-Id），见 generateTts3。
+     这里只做分发，service.js 那边一个字节都不用改。 */
+  const wantModel = String((opts && opts.model) || '');
+  /* 三条音频线按模型名分发（2026-12-02）：
+   *   seed-audio-1.5 → 方舟 /contents/generations（Seed Audio 1.5，账号已开通）
+   *   seed-tts-3.0   → 豆包语音 /api/v3/tts/unidirectional（TTS 3.0，账号未开通）
+   *   其它           → 豆包语音 /api/v3/tts/create（音频生成 1.0）
+   * ⚠ 前两者用的 key 不是同一把（方舟 ark-… / 豆包语音 UUID）——由 service.js 的 audio 分支挑 key。 */
+  if (AUDIO15_MODELS[wantModel]) return generateAudioArk15(opts);
+  if (TTS3_MODELS[wantModel]) return generateTts3(opts);
   const model = AUDIO_MODELS[opts.model] ? opts.model : 'seed-audio-1.0';
   const format = String(opts.format || 'mp3');
   const body = {
@@ -350,5 +429,153 @@ export async function generateAudio(opts) {
     url,
     duration: Number(j.duration || (j.data && j.data.duration) || 0) || 0,
     originalDuration: Number(j.original_duration || (j.data && j.data.original_duration) || 0) || 0,
+  };
+}
+
+/**
+ * Seed Audio 1.5（方舟 /contents/generations，同步）。
+ *
+ * @param opts `{ ak（**方舟** key）, base, model, prompt }`
+ * @returns 与 generateAudio 同形状 `{ audioB64:'', url, duration, originalDuration }`
+ *          —— URL 交给 service.js 的 `ark.download()` 落地成本地 wav。
+ */
+export async function generateAudioArk15(opts) {
+  const key = String((opts && opts.model) || '');
+  const conf = AUDIO15_MODELS[key] || AUDIO15_MODELS['seed-audio-1.5'];
+  const text = String((opts && opts.prompt) || '').slice(0, 3000);
+  if (!text.trim()) throw new ArkError('音频生成 1.5 没有文本', { code: 'AUDIO_EMPTY' });
+
+  /*
+   * 参考音频（2026-12-02 实测通了，别自己编字段）：
+   *   content 里加一条 audio_url，**必须**带 role，否则 400：
+   *     "is required for audio_url; supported values: reference_audio, separate_audio"
+   *   · role=reference_audio → 用这段音频的音色去念 text（音色参考）
+   *   · role=separate_audio  → 把这段音频按 text 的要求分离/改写
+   *   音频写法是 data URL，且**子类型只收 wav / mp3**
+   *     （`data:audio/mpeg;…` 会被拒：UnsupportedAudioFormat，必须是 `data:audio/mp3;…`）
+   * 实测返回 200，产物仍是 TOS 签名 URL 的 WAV。
+   */
+  const refs = (Array.isArray(opts && opts.audioRefs) ? opts.audioRefs : [])
+    .map((x) => String(x || ''))
+    .filter(Boolean)
+    .slice(0, 3);
+  const content = [{ type: 'text', text }];
+  for (const url of refs) {
+    content.push({ type: 'audio_url', audio_url: { url }, role: 'reference_audio' });
+  }
+
+  const j = await call(opts.base, opts.ak, '/contents/generations', {
+    method: 'POST',
+    body: JSON.stringify({ model: conf.model, content }),
+  });
+  const audios = (j && j.content && Array.isArray(j.content.audios)) ? j.content.audios : [];
+  const url = String((audios[0] && audios[0].url) || '');
+  if (!url) {
+    throw new ArkError('音频生成 1.5 没返回音频：' + JSON.stringify(j || {}).slice(0, 200), { code: 'AUDIO_FAIL' });
+  }
+  const u = (j && j.usage) || {};
+  return {
+    audioB64: '',
+    url,
+    duration: Number(u.final_duration_ms || u.duration_ms || 0) / 1000,
+    originalDuration: Number(u.duration_ms || 0) / 1000,
+    model: String((j && j.model) || conf.model),
+    requestId: String((j && j.id) || ''),
+  };
+}
+
+/**
+ * 语音合成大模型 3.0（Seed TTS 3.0）—— 同步接口。
+ *
+ * 请求体/头和「音频生成」完全不同，别混用（混了会 400 或 45000030）：
+ * ```json
+ * { "user": { "uid": "filmflow" },
+ *   "req_params": { "text": "…", "speaker": "zh_female_vv_uranus_bigtts",
+ *                   "sample_rate": 24000,
+ *                   "audio_params": { "format": "mp3", "speech_rate": 0 },
+ *                   "additions": "{\"disable_markdown_filter\":true}" } }
+ * ```
+ * 返回：JSON（同步）里的 `audio`(base64) / `url` / `duration`；也兼容 SSE 形态（逐行 data:）。
+ *
+ * @param opts `{ ak, model, prompt, format?, speaker?, sampleRate?, speechRate? }`
+ * @returns 与 generateAudio 同形状 `{ audioB64, url, duration, originalDuration }`
+ */
+export async function generateTts3(opts) {
+  const model = TTS3_MODELS[String(opts && opts.model)] ? String(opts.model) : 'seed-tts-3.0';
+  const conf = TTS3_MODELS[model];
+  const format = ['mp3', 'pcm', 'ogg_opus'].includes(String(opts.format)) ? String(opts.format) : 'mp3';
+  const text = String((opts && opts.prompt) || '').slice(0, conf.maxChars);
+  if (!text.trim()) throw new ArkError('TTS 3.0 没有文本', { code: 'AUDIO_EMPTY' });
+
+  const audioParams = { format };
+  if (Number.isFinite(Number(opts.speechRate))) audioParams.speech_rate = Number(opts.speechRate);
+  const body = {
+    user: { uid: 'filmflow' },
+    req_params: {
+      text,
+      speaker: String(opts.speaker || conf.speaker),
+      sample_rate: Number(opts.sampleRate || 24000),
+      audio_params: audioParams,
+      /* 这几个开关在官方样例里是"塞进 JSON 字符串"的，不是对象 */
+      additions: JSON.stringify({ disable_markdown_filter: true, enable_latex_tn: false }),
+    },
+  };
+
+  let reqId = '';
+  try { reqId = globalThis.crypto && globalThis.crypto.randomUUID ? globalThis.crypto.randomUUID() : ''; } catch { /* 忽略 */ }
+  const res = await fetch(SPEECH_BASE + '/api/v3/tts/unidirectional', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Api-Key': String(opts.ak || ''),
+      'X-Api-Resource-Id': conf.resourceId,
+      ...(reqId ? { 'X-Api-Request-Id': reqId } : {}),
+    },
+    body: JSON.stringify(body),
+  });
+  const raw = await res.text();
+
+  /* ① 同步 JSON */
+  let j = null;
+  try { j = JSON.parse(raw); } catch { /* 可能是 SSE */ }
+
+  /* ② SSE：逐行 `data: {…}`，把 data 里的 base64 拼起来 */
+  if (!j && /(^|\n)data:/.test(raw)) {
+    const chunks = [];
+    let code = 0; let msg = '';
+    for (const line of raw.split(/\r?\n/)) {
+      if (!line.startsWith('data:')) continue;
+      try {
+        const d = JSON.parse(line.slice(5).trim());
+        if (d.code !== undefined && d.code !== 0 && d.code !== 20000000) { code = d.code; msg = String(d.message || ''); }
+        if (d.data) chunks.push(d.data);
+      } catch { /* 忽略非 JSON 行 */ }
+    }
+    if (!chunks.length) {
+      throw new ArkError('TTS 3.0 失败 code=' + code + '：' + (msg || raw.slice(0, 200)), { code: String(code || 'TTS3_FAIL') });
+    }
+    return { audioB64: chunks.join(''), url: '', duration: 0, originalDuration: 0 };
+  }
+
+  if (!j) throw new ArkError('TTS 3.0 返回不是 JSON：' + raw.slice(0, 200), { code: 'AUDIO_BAD' });
+  /* 同步接口的 code/message 有时包在 header 里：`{header:{code,message}, data:{audio|url}}` */
+  const head = (j && j.header) || {};
+  const audioB64 = String(j.audio || (j.data && j.data.audio) || '');
+  const url = String(j.url || (j.data && j.data.url) || j.audio_url || '');
+  const apiCode = (j.code !== undefined ? j.code : head.code);
+  if (!res.ok || (!audioB64 && !url)) {
+    const code = String(apiCode !== undefined ? apiCode : res.status);
+    const m = String(j.message || j.msg || head.message || raw.slice(0, 200));
+    /* 把最常见的"资源没开通"翻成人话，别让人对着 45000030 猜 */
+    const hint = code === '45000030'
+      ? '（火山控制台还没开通「语音合成大模型 3.0」这个资源：控制台 → 豆包语音 → 语音合成大模型3.0 → 开通）'
+      : '';
+    throw new ArkError('TTS 3.0 失败 code=' + code + '：' + m + hint, { code });
+  }
+  return {
+    audioB64,
+    url,
+    duration: Number(j.duration || (j.data && j.data.duration) || 0) || 0,
+    originalDuration: Number(j.original_duration || 0) || 0,
   };
 }

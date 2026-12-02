@@ -23,7 +23,7 @@
  * ⚠️ 服务名必须是 `webServer`（大驼峰）。本工作区的 piano-practice 写成了
  *    小写 `webserver`，结果自 2026-10-11 挂载至今一直卡在
  *    `pending (waiting for service: webserver)`，从未激活（证据见
- *    ~\.dsh\dsh-web.log.err）。官方包一律用 webServer：
+ *    C:\Users\PC\.dsh\dsh-web.log.err）。官方包一律用 webServer：
  *    dsh-web-app / dsh-client-hmr / dsh-host-frontend-static /
  *    dsh-host-directory-picker-auto / dsh-host-open-in-app / dsh-webhook-github。
  *
@@ -140,7 +140,7 @@ export const inject = ['webServer', 'tools', 'agents', 'sessionPersistence'];
  */
 const TRACE = process.env.DSH_FILMFLOW_TRACE !== undefined
   ? process.env.DSH_FILMFLOW_TRACE
-  : '~\\.dsh\\filmflow-trace.log';
+  : 'C:\\Users\\PC\\.dsh\\filmflow-trace.log';
 
 /** 工序声明的相对路径。 */
 const DECL = join('.film', 'project.json');
@@ -562,7 +562,7 @@ function migrateStoryboardTable(root, decl) {
    * 哪些节点算"分镜表"：
    *   ① 新格式：`template: storyboard`（列从模板来）
    *   ② 老片子：没有 template，只有**内联 shape**（自己写死了 6 列），
-   *      但 md 指向 `工艺/分镜脚本.md` —— 这类也要一起换（某个场景就是这种）。
+   *      但 md 指向 `工艺/分镜脚本.md` —— 这类也要一起换（雨夜便利店就是这种）。
    *      同时把内联列换成新 7 列，否则文件是 7 列、画布还是按 6 列画。
    */
   const isStoryboardNode = (n) =>
@@ -620,7 +620,7 @@ function migrateStoryboardTable(root, decl) {
         for (const rec of rows) next.push(mk(colsOf.map((c) => String(rec[c.key] == null ? '' : rec[c.key]))));
         const rebuilt = [...lines.slice(0, head), ...next, ...lines.slice(end + 1)].join('\n');
         try {
-          /* 内容没变就别写：否则 mtime 一直变，stages 缓存永远命中不了（示例4 每轮 600ms 的根因） */
+          /* 内容没变就别写：否则 mtime 一直变，stages 缓存永远命中不了（测试4 每轮 600ms 的根因） */
           if (rebuilt === text) continue;
           const bak = backup(root, abs);
           writeFileSync(abs, rebuilt, 'utf8');
@@ -840,7 +840,7 @@ function migrateProjectStructure(root, opts = {}) {
     if (!String(it.role).startsWith('gen-') || !n.media || typeof n.media !== 'object') continue;
     if (String(n.media.model || '').trim()) continue;
     const mt = String(n.media.type || it.role.slice(4) || 'image');
-    const def = mt === 'video' ? 'Seedance_2.5' : (mt === 'image' ? 'seedream_5.0_pro' : 'seed-audio-1.0');
+    const def = mt === 'video' ? 'Seedance_2.5' : (mt === 'image' ? 'seedream_5.0_pro' : 'seed-audio-1.5');
     n.media.model = def;
     fixes.push('补默认模型：' + (n.title || n.key) + ' → ' + def);
   }
@@ -1034,7 +1034,7 @@ function validateAddProposal(root, op) {
   const entries = roleEntriesOf(decl.stages);
 
   /*
-   * ★ 工序顺序（2026-11-10 用户报「示例5 agent 跳步骤，画布上啥都不放就直接建分镜脚本」）。
+   * ★ 工序顺序（2026-11-10 用户报「测试5 agent 跳步骤，画布上啥都不放就直接建分镜脚本」）。
    *
    * 角色表管的是**谁能挂在谁下面**，不管"先做哪一步"——而 `story/board` 分组 2026-10-29
    * 就被撤了，所以分镜挂顶层一直是"合法"的。结果空画布项目里第一件能是分镜脚本，
@@ -1386,7 +1386,7 @@ function parseHeadings(text) {
   /*
    * ★ 容错：一个文件里出现**多个一级标题**时，第二个起按二级读。
    *
-   * 用户 2026-10-22《示例2/剧本/剧本.md》：
+   * 用户 2026-10-22《测试2/剧本/剧本.md》：
    *     # 写剧本
    *     # 校准            ← 第二个一级标题
    *     ## 场次一 · 校验室
@@ -1562,7 +1562,7 @@ function parseList(text, shape) {
     heading: !!f.heading,
   }));
 
-  // parseHeadings 返回的是**嵌套树**：`## 某角色` 挂在 `# 人物` 的 children 里
+  // parseHeadings 返回的是**嵌套树**：`## 唐老板` 挂在 `# 人物` 的 children 里
   const root = tree.children.find((c) => c.level === 1) || tree;
   const items = root.children || [];
   if (items.length === 0) return null; // 一条都没有 → 不是这个形态
@@ -2234,7 +2234,7 @@ function buildContent(root, node, path) {
          * `files:` 出来的文件（audio-001.txt 这类提示词）**根本没有标题行**。
          * 原来这里填的是 `line: 1`，于是写回时走"按节改写"分支，
          * `applyEdit` 去校验第 1 行是不是标题 → 抛「第 1 行不是标题，拒绝按节改写」。
-         * 后果：④⑤ 的提示词在界面上**一个都改不了**（示例片里 84+58 个）。
+         * 后果：④⑤ 的提示词在界面上**一个都改不了**（赛博故事里 84+58 个）。
          * 自测抓出来的。
          */
         line: 0,
@@ -3219,7 +3219,7 @@ function applyDownstream(root, req) {
           + '时间 / 地点 / 天气 / 光源属于**画面内容**，写进「画面内容」列（例：夜色、白天、室内、路灯下）。',
         );
       }
-    } else if (String(n.template || '') === 'look-one') {
+    } else if (String(n.template || '') === 'look-one' || String(n.template || '') === 'look-text') {
       const w = styleContentWords(text);
       if (w.length) {
         throw new Error(
@@ -3262,7 +3262,7 @@ function applyDownstream(root, req) {
     node: String(n.title || n.no),
     /* 风格 / 内容分家的软提醒（内容里出现画风词）：只提示，不改数据 */
     styleNotes,
-    /* 2026-11-09：表格变了但没重新分组 —— 把缺的镜号带回去，回执里点名（空白片 的 27 镜就是这么漏的） */
+    /* 2026-11-09：表格变了但没重新分组 —— 把缺的镜号带回去，回执里点名（空白4 的 27 镜就是这么漏的） */
     ungrouped: (() => {
       try {
         if (!tinfo) return [];
@@ -3572,7 +3572,7 @@ function structureOp(root, op) {
        */
       const mt = String(tpl.mediaType || 'image');
       const defaultModel = mt === 'video' ? 'Seedance_2.5'
-        : (mt === 'image' ? 'seedream_5.0_pro' : 'seed-audio-1.0');
+        : (mt === 'image' ? 'seedream_5.0_pro' : 'seed-audio-1.5');
       node.media = {
         type: mt,
         model: String(tpl.model || defaultModel),
@@ -3624,14 +3624,7 @@ function structureOp(root, op) {
       if (looks.length === 1) {
         const lk = String(looks[0].key || '');
         if (lk && lk !== key) {
-          let lookText = '';
-          const lmd = Array.isArray(looks[0].md) ? looks[0].md.find(Boolean) : '';
-          if (lmd) {
-            try {
-              const raw = readFileSync(join(root, ...String(lmd).split('/')), 'utf8');
-              lookText = raw.split(/\r?\n/).map((s) => s.trim()).find((s) => s && !s.startsWith('#')) || '';
-            } catch { /* 文件还没有就算了 */ }
-          }
+          const lookText = lookInfoOf(root, looks[0]).text;
           node.media = { ...(node.media || {}), lookKey: lk, stylePrompt: lookText };
           node.dependsOn = Array.isArray(node.dependsOn) ? node.dependsOn.map(String) : [];
           if (!node.dependsOn.includes(lk)) node.dependsOn.push(lk);
@@ -3954,9 +3947,26 @@ function structureOp(root, op) {
      * 画风的提示词全部填那里；同时风格参考图也自动丢进去，引用该画风的节点和画风连上线。」
      * ⇒ media 里多两个字段：stylePrompt（风格口径）、lookKey（引用哪个画风节点）。
      */
+    /*
+     * refAudios（2026-12-02）：「参考音频」和参考图同构 —— 是这次生成的**输入**，
+     * 存成相对路径数组；只有 Seed Audio 1.5（方舟）会在提交时把它内联进 content。
+     * 单独处理（数组，不能走下面的 String(v) 分支）。
+     */
     const allowed = ['type', 'model', 'prompt', 'stylePrompt', 'lookKey', 'resolution', 'ratio', 'durationSec', 'count', 'seed'];
     const media = { ...(n.media || {}) };
     const changed = [];
+    if (f.refAudios !== undefined) {
+      const list = Array.isArray(f.refAudios) ? f.refAudios : [];
+      const clean = [];
+      for (const p of list) {
+        const s = String(p || '').replace(/\\/g, '/');
+        if (!s || s.includes('..')) continue;
+        if (!/\.(mp3|wav)$/i.test(s)) continue;   /* 方舟只收 mp3/wav */
+        if (!clean.includes(s)) clean.push(s);
+      }
+      media.refAudios = clean.slice(0, 3);
+      changed.push('refAudios');
+    }
     for (const k of allowed) {
       if (f[k] === undefined) continue;
       const v = f[k];
@@ -4378,7 +4388,7 @@ function readDecl(declPath) {
  * 发现项目：扫每个 root 的**一级子目录**找 `.film/project.json`，
  * 再加上显式列出的 projects。按路径排序去重。
  *
- * 只扫一级：一部片就是一个顶层目录（示例片 / 新片 …），这个约定够用且快。
+ * 只扫一级：一部片就是一个顶层目录（赛博故事 / 新片 …），这个约定够用且快。
  *
  * @param roots 要扫的目录（通常是工作区根）
  * @param explicit 显式列出的项目根
@@ -4456,10 +4466,10 @@ function aggregate(children) {
 /*
  * ★ 用户原话：「agent 共用不可变的规则及能力，但不共享也无法共享任何项目知识。」
  *
- * 现场：**示例5 的 agent 老提「空白片」**。查会话——「空白片」出现 148 次：
+ * 现场：**测试5 的 agent 老提「空白4」**。查会话——「空白4」出现 148 次：
  *   · 28 次来自**分镜模板的规则文本**（「只写一个「推」「摇」等于让模型自己猜
- *     （空白片 实测 31 行里 5 行就只写了一个字）」）—— 这条规则本该对所有片子通用，
- *     却把一部片的名字和它的数据写进了共享层 ⇒ 每部片的 agent 一睁眼就知道有《示例片》，
+ *     （空白4 实测 31 行里 5 行就只写了一个字）」）—— 这条规则本该对所有片子通用，
+ *     却把一部片的名字和它的数据写进了共享层 ⇒ 每部片的 agent 一睁眼就知道有《空白4》，
  *     而且会顺着这个名字往下聊别人的片子 ✗
  *   · 120 次来自一次**串项目事故**：宿主把工具绑到了别的片，那一轮之后 agent 反复道歉、
  *     把别人的文件名/镜数/角色名复述了一遍 —— 那些是**别人的项目知识**，不该留在本片会话里。
@@ -4499,7 +4509,7 @@ function maskForeignNames(text, selfRoot) {
   const self = String(selfRoot || '').replace(/[\\/]+$/, '').split(/[\\/]/).filter(Boolean).pop();
   let out = String(text);
   let hit = 0;
-  /* 长的先换：「示例5」不会被「测试」抢先切成「另一部片5」 */
+  /* 长的先换：「测试5」不会被「测试」抢先切成「另一部片5」 */
   for (const n of KNOWN_PROJECT_NAMES.slice().sort((a, b) => b.length - a.length)) {
     if (n === self) continue;
     const parts = out.split(n);
@@ -4515,7 +4525,7 @@ function maskForeignNames(text, selfRoot) {
 /**
  * ★ **把 doctrine 里写死的项目名剥掉。**
  *
- * 用户 2026-10-19 实测：《示例片》是从《模板片》那份模板复制来的，而 doctrine 里
+ * 用户 2026-10-19 实测：《测试》是从《新片》那份模板复制来的，而 doctrine 里
  * 有 **8 处**写死了别的项目的路径：
  *      【写】新片/设定/人物.md
  *      【写】新片/设定/事实层.md
@@ -4539,7 +4549,7 @@ function normDoctrine(root, rawDoctrine) {
   let text = String(rawDoctrine);
   /*
    * ⚠️ 第一版我按「**项目自己的目录名**」去剥 ⇒ **一处都没剥掉** ✗
-   *    因为 doctrine 里写死的是**别的项目**的名字（《示例片》的指令里写着「新片/」）。
+   *    因为 doctrine 里写死的是**别的项目**的名字（《测试》的指令里写着「新片/」）。
    *
    * 改成按「**这一段是不是真实存在的目录**」判断：
    *   · `设定/人物.md`   → `设定` 在项目根下存在 ✓ ⇒ 保留
@@ -4718,6 +4728,11 @@ function buildStage(root, raw, path, dp, parentGroup, parentRole) {
     /** 图片节点兼容器（D39）：节点里已有的图（上传/生成都在这） */
     mediaImages: isImageNode({ kind: String(raw?.kind || ''), template: String(raw?.template || tplId || '') })
       ? mediaNodeImages(root, String(raw?.key || '')).map((im) => ({ id: String(im.id || ''), src: String(im.src || ''), by: String(im.by || ''), at: String(im.at || '') }))
+      : [],
+    /** 音频节点的**参考音频**（2026-12-02 用户：音频节点要跟图片节点一个格式）——
+     *  存在节点 media.refAudios（相对路径数组），成品音频在 media.latest 里，两者不混。 */
+    mediaAudios: isAudioNode({ kind: String(raw?.kind || ''), template: String(raw?.template || tplId || '') })
+      ? (Array.isArray(raw?.media?.refAudios) ? raw.media.refAudios : []).map((p) => ({ src: String(p || "") })).filter((x) => x.src)
       : [],
     /*
      * 图片节点引用的画风（2026-11-10 用户：「没看到引用参考图」）：
@@ -5153,7 +5168,7 @@ const GEN_FILE = join('.film', 'generation.json');
  * 带 mtime+size 缓存的 JSON 读取（2026-11-10 性能）。
  *
  * 为什么需要：片库/画布每次读 state 都会把每个项目的 generation.json / refs.json /
- * units.json 反复解析——光 readGen 就是**每个生成单元一次**（空白片/示例4 各 42 个单元
+ * units.json 反复解析——光 readGen 就是**每个生成单元一次**（空白4/测试4 各 42 个单元
  * ⇒ 一次 state 84 次 JSON.parse）。实测一次 state 要 2.7 秒，其中大头都在这。
  * 文件没变（mtime+size 相同）就复用上次解析结果，改过立刻失效。
  */
@@ -5238,7 +5253,7 @@ function refsBlock(rows, refs, materials, voices) {
    *
    * 这里原先自己扫一遍 rows 算"首次出场顺序"再按类型分组排 —— 和 refsForUnit / compose-unit 是
    * 三套独立算法。只要有一处不一样（posOf 会过滤 1 字名，「林」「店」永远排不进去），
-   * 就会出现「提示词写 @图片1 是林、真正发出去的 @图片1 是某角色」—— 模型照着错编号贴脸。
+   * 就会出现「提示词写 @图片1 是林、真正发出去的 @图片1 是唐老板」—— 模型照着错编号贴脸。
    * 现在：refs 进来是什么顺序（refsForUnit 已按 人物→道具→场景→画风 + 首次出场排好），
    * 编号就照这个顺序连续下去；职责段和图片清单从同一份 order 出，不给自己跑偏的机会。
    */
@@ -5286,7 +5301,7 @@ function refsBlock(rows, refs, materials, voices) {
     images.push(String(m.image));
     duties.push('@图片' + n + '（' + String(m.label || ('素材' + n)) + '）是用户指定的参考素材，用途以事件脚本为准。');
   }
-  /* 同一人物多个变体（某角色 / 某角色·年轻版）：说清关系，别让模型互相换脸 */
+  /* 同一人物多个变体（唐老板 / 唐老板·年轻版）：说清关系，别让模型互相换脸 */
   const byBase = new Map();
   for (const x of numbered) {
     const b = refNameKey(x.el.base || x.el.name);
@@ -5498,7 +5513,7 @@ function ensureNotesInPrompt(text, rows, covers) {
  * 把每个**图片节点**的「引用画风」文案（`media.stylePrompt`）按当前「画风」列重算（2026-11-13 用户：
  * 「stylePrompt 应该改成同步的」）。
  *
- * 原来它只是建节点时抄的一份快照，画风改了就永远停在旧文案（示例5 实测：节点是"冷调"、
+ * 原来它只是建节点时抄的一份快照，画风改了就永远停在旧文案（测试5 实测：节点是"冷调"、
  * 卡片里还是"夜色配洋红霓虹"）。生成时用的偏偏是这份快照 ⇒ 现在改成：画风一变就回写。
  * 找不到画风元素（被删了）就保持原样，不乱清。
  * @returns 改了几个节点
@@ -5671,11 +5686,11 @@ function refreshProgramPrompts(root, opts) {
       let text = "";
       try {
         const voicesIn = voicesForUnit(root, refsIn, rowsIn);
-        text = composeUnitPromptV2({ rows: rowsIn, refs: refsIn, durationSec: durIn || Number(u.durationSec), voices: voicesIn });
+        text = composeUnitPromptV2({ rows: rowsIn, refs: refsIn, durationSec: durIn || Number(u.durationSec), voices: voicesIn, looks: looksForUnit(root, u.covers), videos: videosForUnit(root, u) });
       } catch (e) {
         trace("[提示词] V2 拼装失败，退回旧 composer：" + String((e && e.message) || e));
       }
-      if (!text) text = composeUnitPrompt(rowsIn, refsIn, matsIn);
+      if (!text) text = composeUnitPrompt(rowsIn, refsIn, matsIn, looksForUnit(root, u.covers).map((x) => x.text).join('；'));
       /* 用户手加素材的编号接在元素后面 */
       text = appendMaterialDuties(text, refsIn, matsIn);
       /*
@@ -5821,7 +5836,7 @@ function unitTicks(rows) {
   return out;
 }
 
-function composeUnitPrompt(rows, refs, materials) {
+function composeUnitPrompt(rows, refs, materials, lookText) {
   const beats = [];
   const notes = [];
   const speakers = [];
@@ -5870,6 +5885,9 @@ function composeUnitPrompt(rows, refs, materials) {
   const looks = (rows || []).map((r) => String(r.look || '').trim());
   const uniqLook = [...new Set(looks.filter(Boolean))];
   const lookLine = (() => {
+    /* 2026-12-02：画风文字由「口径」节点传进来（表格画风列已取消） */
+    const forced = String(lookText || '').trim();
+    if (forced) return forced;
     if (!uniqLook.length) return '';
     /* 空单元格 = 继承上一行；去重后只剩一种口径就写一行 */
     if (uniqLook.length === 1) return uniqLook[0];
@@ -5934,6 +5952,86 @@ function lintUnitPrompt(raw) {
  * 一组镜号对应的画风文字（分镜表「画风」列，去重压一行）。空 = 这几行没写画风。
  * 用户 2026-11-06：画风是**每个单元都要带**的东西，不能指望提示词里写死。
  */
+/**
+ * 一套画风的"口径"在哪（2026-12-02：画风·单个 → [口径, 参考图]）。
+ * 新结构：口径在子节点 look-text 的 md 里；老结构：还在画风·单个自己的 md —— 两种都认。
+ */
+/**
+ * 全片所有画风（2026-12-02 用户：「表格里的画风列没意义了，画风文字应该像参考素材一样连过去」）。
+ * 每套画风 = 画风·单个节点 + 它的「口径」子节点（正文在自己的 md 里）。
+ * @returns {Array<{key:string,title:string,textKey:string,text:string}>}
+ */
+function lookStylesOf(root) {
+  const out = [];
+  try {
+    const decl = readDecl(join(root, DECL)).decl;
+    const walk = (nodes) => {
+      for (const n of nodes || []) {
+        if (!n) continue;
+        if (String(n.template || '') === 'look-one') {
+          const kid = (n.children || []).find((c) => c && String(c.template || '') === 'look-text');
+          const rel = (Array.isArray(kid && kid.md) ? kid.md.find(Boolean) : '') || (Array.isArray(n.md) ? n.md.find(Boolean) : '');
+          let text = '';
+          if (rel) {
+            try {
+              text = readFileSync(join(root, ...String(rel).split('/')), 'utf8')
+                .split(/\r?\n/).map((s) => s.trim()).find((s) => s && !s.startsWith('#')) || '';
+            } catch { /* 文件还没写 */ }
+          }
+          if (!text) { try { text = String(lookInfoOf(root, n).text || '').trim(); } catch { /* 忽略 */ } }
+          out.push({
+            key: String(n.key || ''),
+            title: String(n.title || ''),
+            textKey: String((kid && kid.key) || n.key || ''),
+            text,
+          });
+        }
+        walk(n.children);
+      }
+    };
+    walk(decl.stages);
+  } catch { /* 读不到就当没有画风 */ }
+  return out;
+}
+
+/**
+ * 某个生成单元（按 covers 镜号）用到的画风。
+ * 绑定规则：画风元素（refs.json, kind=look）的 shots 命中单元镜号 → 命中；shots 为空/没有元素 →
+ * 全片只有一套画风时默认全用（单画风片不需要任何操作）。
+ * @returns {Array<{name:string,text:string,shots:string[]}>}
+ */
+function looksForUnit(root, covers, styles) {
+  const list = Array.isArray(styles) ? styles : lookStylesOf(root);
+  const nums = new Set((covers || []).map(String));
+  let refs = [];
+  try { refs = (cachedRefs(root).elements || []); } catch { refs = []; }
+  const hit = [];
+  for (const st of list) {
+    if (!String(st.text || '').trim()) continue;
+    const el = refs.find((x) => String(x.kind || '') === 'look' && String(x.nodeId || '') === st.key);
+    const shots = (el && Array.isArray(el.shots) ? el.shots : []).map(String);
+    if (shots.length && nums.size && !shots.some((s) => nums.has(s))) continue;
+    hit.push({ name: st.title, text: String(st.text).trim(), shots });
+  }
+  return hit;
+}
+
+function lookInfoOf(root, lookNode) {
+  const mdOf = (n2) => (Array.isArray(n2 && n2.md) ? n2.md.find(Boolean) : '');
+  const pick = (rel) => {
+    if (!rel) return '';
+    try {
+      const raw = readFileSync(join(root, ...String(rel).split('/')), 'utf8');
+      return raw.split(/\r?\n/).map((s) => s.trim()).find((s) => s && !s.startsWith('#')) || '';
+    } catch { return ''; }
+  };
+  const kids = Array.isArray(lookNode && lookNode.children) ? lookNode.children : [];
+  const txtNode = kids.find((k) => k && String(k.template || '') === 'look-text');
+  const fromChild = txtNode ? pick(mdOf(txtNode)) : '';
+  if (fromChild) return { text: fromChild, from: 'look-text' };
+  return { text: pick(mdOf(lookNode)), from: 'look-one' };
+}
+
 function lookTextForShots(root, shots) {
   try {
     const shape = storyboardShape();
@@ -6037,7 +6135,7 @@ function unitStateOf(root, u, jobs, assets, view, genDoc) {
       if (!isHuman && view && Array.isArray(view.rows) && view.rows.length) {
         try {
           const durIn = view.rows.reduce((a, r) => a + (Number(r.dur) || 0), 0) || Number(u.durationSec) || 0;
-          const made = composeUnitPromptV2({ rows: view.rows, refs: view.refs, durationSec: durIn, voices: view.voices });
+          const made = composeUnitPromptV2({ rows: view.rows, refs: view.refs, durationSec: durIn, voices: view.voices, looks: looksForUnit(root, u.covers), videos: videosForUnit(root, u) });
           if (made) return appendMaterialDuties(made, view.refs, view.materials);
         } catch (e) {
           trace('[画布提示词] V2 拼装失败，退回存的稿：' + String((e && e.message) || e));
@@ -6164,6 +6262,8 @@ function nodeIndexOf(root) {
 }
 
 const isImageNode = (v) => v && v.kind === 'media' && (v.template === 'media-image' || v.template === '');
+/** 音频节点（2026-12-02）：画布上的「音频/音色」节点——和图片节点同一套生成器卡片，只是产物是音频。 */
+const isAudioNode = (v) => v && v.kind === 'media' && v.template === 'media-audio';
 
 /** 元素 → 主体节点 key：先看 nodeId，再按标题（= 元素名）找。 */
 function elementNodeKey(root, el, idx) {
@@ -6218,8 +6318,8 @@ function voicesForRefs(root, refList) {
  * 这个单元用得上的音色（2026-11-15）。
  * 两条来源，取并集、按音频路径去重：
  *   ① 单元已经引用的元素（refList）里有音色的；
- *   ② **台词里说话的人**哪怕没被当参考图引用，也要带上音色 —— 实测 u10（镜17「某角色：…」）的
- *      refList 是空的，只按 refs 算就会漏掉某角色的音色，那一段就变成无音色生成。
+ *   ② **台词里说话的人**哪怕没被当参考图引用，也要带上音色 —— 实测 u10（镜17「唐老板：…」）的
+ *      refList 是空的，只按 refs 算就会漏掉唐老板的音色，那一段就变成无音色生成。
  */
 function voicesForUnit(root, refList, voicesRows) {
   /*
@@ -6317,6 +6417,20 @@ function mediaNodeImages(root, key) {
   const man = rec.latest && rec.latest.manual && rec.latest.src ? String(rec.latest.src) : '';
   if (man && !out.some((x) => String(x.src) === man)) out.push({ src: man, id: 'latest', by: 'user' });
   return out;
+}
+
+/**
+ * 音频节点的**参考音频**列表（2026-12-02）。
+ *
+ * ⚠ 权威来源是节点自己的 `media.refAudios`（见 state 的 mediaAudios 字段），
+ * 不再从 .film/media.json 的 images[] 里猜 —— 一套数据只能有一个源。
+ * 这个函数留着只给诊断用（列出 media.json 里混进来的音频）。
+ */
+function mediaNodeRefAudios(root, key) {
+  const all = cachedMediaNodes(root);
+  const rec = all[String(key)] || {};
+  return (Array.isArray(rec.images) ? rec.images : [])
+    .filter((x) => x && x.src && /\.(mp3|wav|m4a|aac|ogg|flac|opus)$/i.test(String(x.src)));
 }
 
 /**
@@ -6468,6 +6582,46 @@ function linkNodesOf(root, units) {
        * 音色连线（2026-11-15 用户：「也没看到连线」）：音频节点同样画到用它的单元。
        * subjectKey 用**音频节点自己的 key**，线就从那个音频节点出发，而不是从人物节点。
        */
+      /*
+       * 画风连线（2026-12-02 用户：画风文字像参考素材一样，一根线连到用到它的地方）。
+       * 起点 = 「口径」子节点（没有就退回画风·单个），终点 = 用到这套画风的生成单元行。
+       * 绑定：refs 元素（kind=look）的 shots 命中单元 covers；shots 为空 ⇒ 全片都用它。
+       */
+      try {
+        const decl = readDecl(join(root, DECL)).decl;
+        let node = null;
+        const findNode = (nodes) => {
+          for (const n of nodes || []) {
+            if (!n) continue;
+            if (String(n.key || '') === String(el.nodeId || '')) { node = n; return true; }
+            if (findNode(n.children)) return true;
+          }
+          return false;
+        };
+        findNode(decl.stages);
+        if (node && String(node.template || '') === 'look-one') {
+          const kid = (node.children || []).find((c) => c && String(c.template || '') === 'look-text');
+          const startKey = String((kid && kid.key) || node.key || '');
+          const shots = (el.shots || []).map(String);
+          const linkUnits = (units || [])
+            .filter((u) => {
+              const covers = (u.covers || []).map(String);
+              if (!shots.length) return covers.length > 0;
+              return covers.some((no) => shots.includes(no));
+            })
+            .map((u) => String(u.id));
+          if (startKey && linkUnits.length) {
+            out.push({
+              nodeKey: startKey,
+              subjectKey: startKey,
+              elementId: String(el.id || ''),
+              name: String(el.name || ''),
+              units: linkUnits,
+              kind: 'look',
+            });
+          }
+        }
+      } catch { /* 画不出线不影响别的 */ }
       try {
         const vsrc = voiceSrcOf(root, el);
         if (vsrc) {
@@ -6544,6 +6698,9 @@ function writeRefs(root, data) {
     /* 用户手加的素材（素材1、素材2…）：编号全片唯一，跟图走（2026-11-05） */
     materials: Array.isArray(data.materials) ? data.materials : [],
     materialSeq: Number.isFinite(Number(data.materialSeq)) ? Number(data.materialSeq) : (Array.isArray(data.materials) ? data.materials.length : 0),
+    /* 2026-12-02：参考视频（视频N）—— 和手加素材同族，必须一起落盘，否则加完就丢 */
+    videos: Array.isArray(data.videos) ? data.videos : [],
+    videoSeq: Number.isFinite(Number(data.videoSeq)) ? Number(data.videoSeq) : (Array.isArray(data.videos) ? data.videos.length : 0),
     /* 单元级"不用某主体"（D39） */
     unitOptOut: data.unitOptOut && typeof data.unitOptOut === 'object' ? data.unitOptOut : {},
     at: new Date().toISOString(),
@@ -6684,7 +6841,7 @@ function seedRefElements(root, rows) {
   if (!els.length) return 0;
   /*
    * 2026-11-09 改增量：以前「库里已有元素就整体跳过」，导致新增镜头里的新场景/新人物
-   * （空白片 的 B室 / Leo）永远进不了元素库。现在只补缺：
+   * （空白4 的 B室 / Leo）永远进不了元素库。现在只补缺：
    *   · 名字不在库里 → 新增（带它出现的镜号）
    *   · 名字在库里但 shots 没覆盖新镜 → 只补这些镜号
    * 没有任何缺口就一个字节都不写（这函数在 state 轮询的热路径上）。
@@ -6719,7 +6876,7 @@ function refsForUnit(root, unit, rows) {
   const text = mine.map((r) => [r.shot, r.pic, r.line, r.note].join('　')).join('\n');
   /*
    * 命中规则（2026-11-04）：**元素上写了 shots（镜号）就以它为准**，没写才按名字/别名扫文字。
-   * 为什么：同一人物的不同版本（某角色 / 某角色·年轻版）在文字里都只是「某角色」，
+   * 为什么：同一人物的不同版本（唐老板 / 唐老板·年轻版）在文字里都只是「唐老板」，
    * 只按文字扫会把两个版本同时塞进每个单元 —— 那正是要避免的。镜号是 agent 分析的落点，稳定且不受重划分组影响。
    */
   /*
@@ -6747,7 +6904,7 @@ function refsForUnit(root, unit, rows) {
   /* 本单元文字里有没有点名过至少一个人物：用于人物的 shots 交叉校验 */
   const textNamesSomePerson = (refs.elements || []).some(
     /* 用子串而不是 refHits：refHits 会过滤 1 字名，而「林」就是 1 个字 ——
-       实测导致"本单元明明说的是林，却把某角色当成主体带了进来"。 */
+       实测导致"本单元明明说的是林，却把唐老板当成主体带了进来"。 */
     (x) => String(x.kind || "") === "person" && (() => {
       const names = [String(x.name || ""), ...(Array.isArray(x.aliases) ? x.aliases : [])].filter(Boolean);
       return names.some((nm) => text.includes(String(nm)));
@@ -6775,7 +6932,7 @@ function refsForUnit(root, unit, rows) {
         return "";
       }
       /*
-       * 人物也要校验（2026-11-15：u14 里「林」的 shots 含 25，但镜 25 只有某角色的手 ——
+       * 人物也要校验（2026-11-15：u14 里「林」的 shots 含 25，但镜 25 只有唐老板的手 ——
        * 结果把林的参考图也贴进了那个单元）。
        * 但人会被「他/她」指代，所以放宽：只有本单元文字里**点名过至少一个人物**时，
        * 没被点名的人物才判 shots 过期；一个名字都没有的单元保持原判据。
@@ -6805,11 +6962,11 @@ function refsForUnit(root, unit, rows) {
   const KIND_RANK = { person: 0, prop: 1, scene: 2, look: 3 };
   const rankOf = (k) => (KIND_RANK[String(k || '')] === undefined ? 4 : KIND_RANK[String(k || '')]);
   /*
-   * ★ 2026-11-16 改编号顺序（用户：「U7 里某角色出现在林该出现的位置，某角色该出现的位置是一个不认识的人」）。
+   * ★ 2026-11-16 改编号顺序（用户：「U7 里唐老板出现在林该出现的位置，唐老板该出现的位置是一个不认识的人」）。
    *
-   * 原规则「同类型内按元素入库顺序」，于是 某角色（先建）永远是 @图片1，不管他第几秒才出场。
-   * 现场：u07（镜19/20）0-2s 是林修仪器、2-4s 才是某角色弄货，可提示词写的是
-   * 「@图片1~@图片4 某角色，@图片5 林」—— 编号和出场顺序反着，模型按编号锚角色就会错位。
+   * 原规则「同类型内按元素入库顺序」，于是 唐老板（先建）永远是 @图片1，不管他第几秒才出场。
+   * 现场：u07（镜19/20）0-2s 是林修仪器、2-4s 才是唐老板弄货，可提示词写的是
+   * 「@图片1~@图片4 唐老板，@图片5 林」—— 编号和出场顺序反着，模型按编号锚角色就会错位。
    * sd25-pe 的 FAQ 也是这条：角色对应错位 → 参考素材按人物**首次出场顺序**上传并同步编号。
    * 现在：同类型内按「本单元文字里第一次被点名」的位置排，没被点名的排最后（保持原相对顺序）。
    */
@@ -6919,9 +7076,9 @@ function hashOfFile(abs) {
 /*
  * ★ 2026-11-16（u07 事故）：同一个角色身上绑了**同一个文件的 3 份拷贝**。
  *
- * 现场：某角色 binding.images = [image.png_0924_174517_2.png, _3.png, 20261113103008-1.jpg, _6.png]，
+ * 现场：唐老板 binding.images = [image.png_0924_174517_2.png, _3.png, 20261113103008-1.jpg, _6.png]，
  * 其中 2/3/6 三个文件 sha1 完全相同（同一张三视图，被贴了三次），jpg 是**另一个男人**。
- * 提示词照字面写成「@图片1~@图片4是主体参考：保持某角色」，模型把两套脸融合 ⇒ 生成一个谁都不像的人；
+ * 提示词照字面写成「@图片1~@图片4是主体参考：保持唐老板」，模型把两套脸融合 ⇒ 生成一个谁都不像的人；
  * 4 张里 3 张同图还把参考权重压成 4:1，于是这张脸被顶到了画面里第一个出现的人身上。
  * ⇒ 同一元素内**按文件内容去重**：同一份素材不重复计数（sd25-pe：不得复用同一素材覆盖同一主体）。
  * 指纹按 (abs, size, mtime) 缓存 —— refsForUnit 在 state 轮询热路径上，不能每次重算 3MB 的 sha1。
@@ -6968,6 +7125,54 @@ function materialsForUnit(root, unit) {
     })
     .sort((a, b) => Number(String(a.label || '').replace(/\D/g, '')) - Number(String(b.label || '').replace(/\D/g, '')))
     .map((m) => ({ id: String(m.id || ''), label: String(m.label || ''), image: String(m.image), shots: (m.shots || []).map(String) }));
+}
+
+/**
+ * 本单元挂的**参考视频**（2026-12-02）：和手加素材同一套规则（label 视频N、按 shots 命中单元）。
+ * 参考视频 = 素材：进 @视频N、进【参考视频】段；时长/画幅自由。
+ */
+function videosForUnit(root, unit) {
+  const refs = cachedRefs(root);
+  const covers = ((unit && unit.covers) || []).map(String);
+  return (refs.videos || [])
+    .filter((v) => v && v.video)
+    .filter((v) => {
+      const shots = Array.isArray(v.shots) ? v.shots.map(String) : [];
+      if (!shots.length) return true;
+      return shots.some((no) => covers.includes(no));
+    })
+    .sort((a, b) => Number(String(a.label || '').replace(/\D/g, '')) - Number(String(b.label || '').replace(/\D/g, '')))
+    .map((v) => ({ id: String(v.id || ''), label: String(v.label || ''), video: String(v.video), shots: (v.shots || []).map(String) }));
+}
+
+/** 把一条视频挂到某些镜号上（内容相同复用同一条素材编号）。 */
+function attachVideoMaterial(root, { video, shots }) {
+  const refs = cachedRefs(root);
+  refs.videos = Array.isArray(refs.videos) ? refs.videos : [];
+  if (!Number.isFinite(Number(refs.videoSeq))) refs.videoSeq = refs.videos.length;
+  const rel = String(video || '').replace(/\\/g, '/');
+  if (!rel) return { ok: false, error: '没有视频' };
+  const hash = hashOfFile(join(root, ...rel.split('/')));
+  const want = (Array.isArray(shots) ? shots : []).map(String).filter(Boolean);
+  let m = (hash && refs.videos.find((x) => x.hash && String(x.hash) === hash))
+    || refs.videos.find((x) => String(x.video || '') === rel);
+  const reused = !!m;
+  if (!m) {
+    refs.videoSeq = Number(refs.videoSeq) + 1;
+    m = {
+      id: 'v' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+      label: '视频' + refs.videoSeq,
+      video: rel,
+      hash: hash || '',
+      shots: [],
+      at: new Date().toISOString(),
+    };
+    refs.videos.push(m);
+  }
+  for (const no of want) if (!m.shots.includes(no)) m.shots.push(no);
+  writeRefs(root, refs);
+  clearProjectCache();
+  return { ok: true, material: m, reused };
 }
 
 /**
@@ -7047,7 +7252,7 @@ function refElementUnits(root, el) {
  * 这个名字是**声音/文字轨**，不是画面上的东西（2026-11-09 用户「怎么加了那么多
  * 明显有问题的参考图节点？」）。
  *
- * 现场：示例4 的台词/声音列里写着 `音效：玻璃碎裂`、`环境音：楼道滴水`、`字幕：…`，
+ * 现场：测试4 的台词/声音列里写着 `音效：玻璃碎裂`、`环境音：楼道滴水`、`字幕：…`，
  * 播种器把冒号前的词当成**说话人** ⇒ 元素库里多出 4 个 person：
  * 环境音 / 音效 / 录音 / 字幕，画布上跟着长出 4 个「X 参考图」节点。
  *
@@ -7235,7 +7440,7 @@ function safeMaterialName(name) {
 /* ══ 把「外面」的图搬进片子（2026-11-16 用户：「让 Agent 具备往画布节点填我直接发给它的图片的能力」）══════
  *
  * 用户在对话框里发的图，在宿主这边只有一条**没有扩展名**的附件路径
- * （`~\.dsh\attachments\v1\objects\18\185a97…`）。
+ * （`C:\Users\PC\.dsh\attachments\v1\objects\18\185a97…`）。
  * agent 有 read_image 能看，但要把图放上画布就卡住了：`filmflow_ref` 只认片目录里的
  * `素材/xx.png`。于是用户发一张图，agent 只能回"你把它拖到画布上"—— 这正是用户不要的。
  *
@@ -7306,7 +7511,7 @@ function importImageIntoProject(root, src) {
   /* ② 再当绝对路径试（附件目录、桌面、下载夹都走这条） */
   const abs = isAbsolute(s) ? s : '';
   if (!abs || !existsSync(abs) || !statSync(abs).isFile()) {
-    throw new Error('找不到这张图：' + s + '（可以是片目录里的 素材/xx.png，也可以是绝对路径，比如对话框附件 ~\\.dsh\\attachments\\…）');
+    throw new Error('找不到这张图：' + s + '（可以是片目录里的 素材/xx.png，也可以是绝对路径，比如对话框附件 C:\\Users\\PC\\.dsh\\attachments\\…）');
   }
   const st = statSync(abs);
   if (st.size > 64 * 1024 * 1024) throw new Error('这张图太大（' + (st.size / 1048576).toFixed(1) + 'MB，上限 64MB）');
@@ -7694,8 +7899,8 @@ function validateUnits(root, decl, units, model) {
    *   并了只会让一次失败要重做更多内容、也更容易漂。
    *
    *   判据：**一个单元里最多只能有一个 ≥ 下限的镜**（短镜可以多个，它们自己生不了）。
-   *   实测支撑：空白片 那 42 组（用户认可的）里，16 个合并组**全部**含短镜，
-   *   "两个镜都 ≥4 秒却并在一起"的有 **0** 组；而 示例4 有 **11** 组这么并 ——
+   *   实测支撑：空白4 那 42 组（用户认可的）里，16 个合并组**全部**含短镜，
+   *   "两个镜都 ≥4 秒却并在一起"的有 **0** 组；而 测试4 有 **11** 组这么并 ——
    *   镜30–47 那一段的"问题"就是这个。
    */
   for (const u of norm) {
@@ -7744,7 +7949,7 @@ function lintStoryboardFor(root, node, text) {
  * 用户 2026-11-10 明确否掉了我自己拍的两条启发式：
  *   ✗「一个单元最多 2 镜」   ✗「单元时长 ≤ 12 秒」
  * 理由成立：这两条没有任何技术依据，只是我为了"控制漂移/重做半径"编的数；
- * 真实数据也早破了它 —— 空白片 的 u38/u39/u42 本来就是 12–18 秒的单镜长镜头。
+ * 真实数据也早破了它 —— 空白4 的 u38/u39/u42 本来就是 12–18 秒的单镜长镜头。
  *
  * **规则**（用户 2026-11-10）：**一镜一个生成单元**；并组的**唯一理由**是
  * 模型生成不出 < 4 秒的视频 ⇒ 只有 **<4 秒的短镜**必须并入相邻镜。
@@ -7752,7 +7957,7 @@ function lintStoryboardFor(root, node, text) {
  * 边角保护仍在 validateUnits 里：每镜恰好一次、顺序不变、单元时长 ≥ 各镜合计、
  * ≤ 模型上限（2.5 是 30s，2.0 是 15s）。
  *
- * 实证：空白片 那 42 组里 16 个合并组全部含短镜，两个长镜并在一起的 0 组。
+ * 实证：空白4 那 42 组里 16 个合并组全部含短镜，两个长镜并在一起的 0 组。
  * ⇒ 本函数产出的就是标准解：≥4 秒各自成组，<4 秒往后并（末尾不足并进上一组）。
  */
 function autoGroupUnits(rows, model) {
@@ -7988,7 +8193,7 @@ function lookTextOf(root, el) {
       }
     }
     /*
-     * 一张画风元素可能覆盖多种画风文字（示例4 实测 28 种）：**不拼接**。
+     * 一张画风元素可能覆盖多种画风文字（测试4 实测 28 种）：**不拼接**。
      * 拼接会把 652 字塞进节点正文，读不了、也没法编辑（改一次就把 28 种抹平）。
      * 取出现次数最多的那种当这张元素的口径；种类数由 applyLookTexts 标成 lookVariants 提示该拆。
      */
@@ -8150,18 +8355,34 @@ function applyLookTexts(root, stages) {
       if (String(n.template || '') === 'look-one') {
         const el = byTitle.get(String(n.title || '').trim());
         if (el) {
-          n.text = lookTextOf(root, el);
+          const txt = lookTextOf(root, el);
+          /*
+           * 2026-12-02：口径搬到子节点「口径」（look-text）里 —— 容器（画风·单个）正文留空，
+           * 文本只写到口径节点；老片没有口径子节点时才回落到容器本身。
+           */
+          const kid = (n.children || []).find((c) => c && String(c.template || '') === 'look-text');
+          if (kid) {
+            /* 2026-12-02：口径的正文在它自己的 md 里，这里只补元素 id，别覆盖 */
+            kid.lookElementId = String(el.id || '');
+            kid.via = 'md';
+            n.lookElementId = String(el.id || '');
+            n.lookVariants = lookVariantsOf(root, el);
+          } else {
+          const target = n;
+          target.text = txt;
           /* 客户端优先读 fileText：这里必须一起写，否则画布上会显示「只有标题的 # 行」被剥成空 */
-          n.fileText = n.text;
-          n.doc = null;
-          n.via = 'look';
-          n.whole = true;
-          n.src = '';
-          n.line = 0;
-          n.shapeOk = true;
+          target.fileText = txt;
+          target.doc = null;
+          target.via = 'look';
+          target.whole = true;
+          target.src = '';
+          target.line = 0;
+          target.shapeOk = true;
+          target.lookElementId = String(el.id || '');
           n.lookElementId = String(el.id || '');
           /* 这张画风覆盖了几种口径：>1 说明该拆元素（界面/agent 都能看见） */
           n.lookVariants = lookVariantsOf(root, el);
+          }
         }
       }
       for (const c of n.children || []) walk(c);
@@ -8193,7 +8414,7 @@ function attachRowGen(root, stages) {
   /* 图片节点是元素图的真相：出画布前先同步一次（连接线/表格都读同步后的绑定） */
   try { stProf('syncRefs', () => syncRefsFromNodes(root)); } catch { /* 同步失败不影响画布 */ }
   /* 图片节点生成出来的图也进它自己的图集（D39：节点兼容器） */
-  /* 一次读全：原来每个节点都 readMediaNodes(root) 一次，节点一多就是 O(n²)（示例4 单项目 700ms 的根因） */
+  /* 一次读全：原来每个节点都 readMediaNodes(root) 一次，节点一多就是 O(n²)（测试4 单项目 700ms 的根因） */
   let MEDIA_NODES_CACHE = null;
   const mediaNodesOf = () => (MEDIA_NODES_CACHE || (MEDIA_NODES_CACHE = readMediaNodes(root)));
   const adoptMediaLatest = (n) => {
@@ -8209,7 +8430,7 @@ function attachRowGen(root, stages) {
        * ★ 2026-11-13 修：**成品图不许混进 images[]**。
        *   images[] 是「参考图」（生图的**输入**，生图时会被发给模型）；
        *   成品是「输出」，进 outputs[]。原来把生成的图也 push 进 images，
-       *   于是下一次生图会把自己上一版的产物当参考图喂回去（实测：某角色·参考图 的
+       *   于是下一次生图会把自己上一版的产物当参考图喂回去（实测：唐老板·参考图 的
        *   images 里躺着 .film/assets/…jpg 和两张重复的素材副本）。
        */
       rec.images = Array.isArray(rec.images) ? rec.images : [];
@@ -8387,7 +8608,7 @@ const AGENT_TOOLS = [];
  * ★ 为什么要有它（用户 2026-10-16 的方案，比我原来的想法便宜得多）：
  *
  * 原来 `meta.cwd` 给的是**工作区根**，于是 `dsh-agent-instructions` 注入的是
- * **工作区根那份 `AGENTS.md`** —— 那里面写着「本工作区的每部片（新片/、示例片/ …）」，
+ * **工作区根那份 `AGENTS.md`** —— 那里面写着「本工作区的每部片（新片/、赛博故事/ …）」，
  * **等于一睁眼就告诉它有哪些别的片** ✗
  *
  * 而 `dsh-agent-instructions` 是**从 cwd 往上找项目根**的（没有 `.git` 时 cwd 就是根）
@@ -8432,7 +8653,7 @@ export function __getWriteToken() {
  *     session "filmflow-9ebda…" contains event type "side-answer/interjection"
  *     (seq 119) **unknown to this harness and not marked ignorable**; refusing to …
  *
- * 而**同一台机器、同一时刻**，示例片那份 resume 成功 ✓ ——
+ * 而**同一台机器、同一时刻**，赛博故事那份 resume 成功 ✓ ——
  * 差别就是**新片那份会话里被 `side-answer` 插件写进了那个事件**。
  *
  * 会话加载器不认识那个类型就**拒绝加载整个会话**。而那个类型本该由
@@ -8499,13 +8720,15 @@ function viewContextText() {
     return [
       '【当前在看】角色库 · 角色卡《' + name + '》（id ' + id + (bits.length ? '；' + bits.join(' · ') : '') + '）',
       '',
-      '这不是某部片。角色卡是**全局**的（不属于任何片），一张卡就是一个角色的全部资料：',
-      '身份 / 外貌 / 服装 / 性格 + 参考图 + 音色，用户还可以自己加节点（随身物、表情参考、另一条音色…）。',
+      '这不是某部片。角色卡是**全局**的（不属于任何片），一张卡就是一个角色的全部资料。',
       '',
-      '**规则**：',
+      '**结构是死的（2026-12-02 用户定，硬规矩）**：',
+      '- 一张卡只有六样：身份 / 外貌 / 服装 / 性格 / 参考图 / 音色。**不许建任何其他节点** ——',
+      '  不许加"随身物""关系网""道具""备注"之类的新节点，不许建工序，不许提结构提案。',
+      '  手动入口已经拆掉了，你手里也没有能建节点的工具 ⇒ **不要建议用户"加个节点"**，更不要假装加过。',
       '- 片场的项目工具（filmflow_board / filmflow_node / filmflow_apply / filmflow_write / filmflow_sync / filmflow_units / filmflow_set_media / filmflow_ref / filmflow_search / filmflow_templates）在角色卡里**一律不可用**，调用会被拒绝。别硬调。',
       '- 要了解这张卡：用 `filmflow_card` 读（只读，能拿到全部字段）。',
-      '- **不要替用户改卡**：卡的正文由用户在画布上直接改（点节点写正文、按 ＋ 加节点、图片/音色用节点上的按钮）。你可以指出问题、给建议、写给他看，但不要假装改过。',
+      '- **不要替用户改卡**：卡的正文由用户在画布上直接改（点节点写正文，图片 / 音色用节点上的按钮）。你可以指出问题、给建议，但不要假装改过。',
       '- 谈的是"这个人"：小传、外形、服装、性格、说话方式、和其他角色的关系。不要谈工序、分镜、生图流程。',
     ].join('\n');
   }
@@ -8736,7 +8959,7 @@ async function ensureAgentOnce(ctx, projectRoot, cwd, log) {
    *
    * 症状：不传预设时 createAgent 成功、followup 也"成功"（用 blocks 形式），
    *       但 **6 毫秒后 whenIdle 就返回了，agentMsgs = 0** —— 那次 turn 什么都没干。
-   * 原因：预设（`~\.dsh\.agent-presets\liangshen\`）才是**模型 + 人格 + 工具**
+   * 原因：预设（`C:\Users\PC\.dsh\.agent-presets\liangshen\`）才是**模型 + 人格 + 工具**
    *       的来源。没有它，那个 agent 是个空壳。
    *
    * 代价：预设带进来一堆危险工具（tool-bash / tool-pwsh / tool-fs / str-replace-editor…），
@@ -8798,15 +9021,15 @@ async function ensureAgentOnce(ctx, projectRoot, cwd, log) {
    *
    *   ✗ **自造 ①：`sha1(项目路径)` 当 id**（v40 起）
    *      · 实测证明我**根本算不出插件自己用的值**：
-   *        我按 `sha1(lower(路径))` 算 `<工作区根>\新片` 得 `e058ce85a0ad5e44`，
+   *        我按 `sha1(lower(路径))` 算 `E:\deepseek…\新片` 得 `e058ce85a0ad5e44`，
    *        而 trace 里插件实际用的是 `9ebda212ae73c70d` —— 对不上 ✗
-   *      · 更糟：**路径一变 id 就变**。2026-10-16 我把片子搬到 `<片库根>\`
+   *      · 更糟：**路径一变 id 就变**。2026-10-16 我把片子搬到 `E:\filmflow\`
    *        —— 顺手把每部片的历史又切断了一次（我搬之前没检查，是疏漏）。
    *
    *   ✗ **自造 ②：resume 失败就建 `-<时间戳>` 新会话**
    *      · 实测后果（`session_projcache\sessions` 实况）：
    *            新片     → 1 个 base + **8 个孤儿**
-   *            示例片 → 1 个 base + **6 个孤儿**
+   *            赛博故事 → 1 个 base + **6 个孤儿**
    *        而 `resume` **永远只找 base id** ⇒ 那些孤儿**永远读不回来** ✗✗✗
    *      · 我那个"保护历史"的 fallback，实际在**制造碎片**。
    *
@@ -8888,8 +9111,8 @@ async function ensureAgentOnce(ctx, projectRoot, cwd, log) {
             /*
              * ★ 串项目闸门（2026-11-11 事故）：切到别的片子之后，**原来那部片的回合不许再落盘**。
              *
-             * 现场：切到 空白片 后 14 秒，一个带着《某部片》上下文的回合把剧本/分镜表
-             * 写进了 空白片；示例5 的文件一个字节没动。⇒ 上下文跟着会话走，落盘却可能落到
+             * 现场：切到 空白4 后 14 秒，一个带着《第十一个人》上下文的回合把剧本/分镜表
+             * 写进了 空白4；测试5 的文件一个字节没动。⇒ 上下文跟着会话走，落盘却可能落到
              * 切换后的项目上。这里只放行「agent 自己的项目 == 当前画布」的调用，其余直接拒绝，
              * 让它重新 board 一轮再动手 —— 宁可让它报错，也不能默默写错片子。
              */
@@ -8938,7 +9161,7 @@ async function ensureAgentOnce(ctx, projectRoot, cwd, log) {
            *          subagent / workflow / jobs / schedule / goal / plan / todo …
            *
            * 写文件由沙箱兜底：`sandbox-policy` 的 workspace-write 只允许写会话 cwd
-           * （= 片库根 `roots[0]`，例如 <片库根>）之下 —— 出不了片库，但片库内
+           * （= 片库根 `roots[0]`，例如 E:\filmflow）之下 —— 出不了片库，但片库内
            * 仍是"所有片子都能写"，所以要靠宪法规则再收一层（只写自己这部片、不碰 `.film/`）。
            * 读不限（DSH 的 fs 读不设围栏）。shell 不给，所以没有"整台机器随便动"的能力。
            */
@@ -9044,7 +9267,7 @@ async function ensureAgentOnce(ctx, projectRoot, cwd, log) {
       /*
        * ══ ★★★ 把「片场宪法」注册成这个 agent 的**完整**系统提示词 ══
        *
-       * 用户 2026-10-19 让我分析《示例片》那个 agent：「它对自己的职责 / 整个工具的用途 /
+       * 用户 2026-10-19 让我分析《测试》那个 agent：「它对自己的职责 / 整个工具的用途 /
        * 设计理念都并不太了解」。根因是：
        *
        * **它收到的是 DSH 默认的 coding-agent 系统提示词。** 实测（解会话事件日志）：
@@ -9052,7 +9275,7 @@ async function ensureAgentOnce(ctx, projectRoot, cwd, log) {
        *   · 里面写着「全局记忆使用规则 / kb_search / session_search」—— **它没有那些工具**
        *     （它自己的 reasoning：I don't have kb_search tool in my function list!）
        *   · 关于片子、工序、两条硬规矩：「片场」0 次、"AGENTS.md" 0 次、「两条硬规矩」0 次
-       *   · `<片库根>\AGENTS.md` **从头到尾一次都没注入过**
+       *   · `E:\filmflow\AGENTS.md` **从头到尾一次都没注入过**
        *     （注入标记 `Instructions from` × 0；而对照的主会话里是 × 1）
        *
        * 为什么 AGENTS.md 没进来：它靠 `dsh-agent-instructions` 在**会话首次请求**注入一次，
@@ -10166,8 +10389,8 @@ function projectPageHtml(writeToken) {
    *
    * 现在的画法（经典横向树）：
    *
-   *        ┌── 1.1 人物 ──┬── 某角色
-   *        │              └── 某角色
+   *        ┌── 1.1 人物 ──┬── 周衍
+   *        │              └── 苏晚
    *   ─────┤
    *        │              ┌── 记忆校验是强制的
    *        └── 1.2 世界观 ─┼── 与备份对不上…
@@ -11220,7 +11443,7 @@ function buildProject(projectRoot) {
   /*
    * ★ 2026-11-15 修「我上传了音频，但 agent 看不到」。
    *
-   * 现场：用户把 `某角色声音.mp3` 放进「某角色 音色」音频节点，画布上显示正常，
+   * 现场：用户把 `唐老板声音.mp3` 放进「唐老板 音色」音频节点，画布上显示正常，
    * 但 agent 说「成片：还没有」。根因：`media.latest` **只在 `/filmflow/state` 路由里**
    * 由 `MEDIA.attachLatest(...)` 补上，而 agent 的工具走 `pickProjects → buildProject`，
    * 那条路上根本不补 ⇒ 所有媒体节点的"有没有成品/音频"对 agent 永远是空的。
@@ -11411,7 +11634,7 @@ export function apply(ctx, config) {
    * 画布上有选片下拉 —— 用户选哪部片，agent 的四把工具就必须只认那部片。
    *
    * 不给这个状态会出什么事（已经踩过一次）：`pickProjects()` 拿不到 `want`
-   * 就返回**全部项目**，于是问《示例片2》的时候它把《模板片》的人物一起端出来
+   * 就返回**全部项目**，于是问《测试2》的时候它把《新片》的人物一起端出来
    * —— 串台，而且是设计级的入口。
    *
    * 取值优先级：
@@ -11427,7 +11650,7 @@ export function apply(ctx, config) {
    *
    * 从前它只在内存里 ⇒ 每次重启都回到空 ⇒ `/filmflow/state` 的 `current` 是空串
    * ⇒ 画布靠 `list[0]` 兜底、会话靠客户端 localStorage 兜底 —— **两边各猜一次**。
-   * 现场就是这个：宿主把工具绑在 空白片，客户端把会话绑在 空白片 的会话上，
+   * 现场就是这个：宿主把工具绑在 空白3，客户端把会话绑在 空白4 的会话上，
    * 用户在对话里按停止 ⇒ 停的是一条空闲会话 ⇒ 「停止键没用」。
    * ⇒ 认哪部片是**宿主的事实**，存下来，重启后照旧。
    */
@@ -11475,7 +11698,7 @@ export function apply(ctx, config) {
   PLUGIN_LOADED_AT = Date.now();
   // ★ 片场 Agent 的独立工作目录（见 AGENT_CWD 那段）—— 一片都不用搬
   try {
-    AGENT_CWD = roots[0];   // ★ 2026-10-16：片场有了独立工作区（<片库根>），它就是 cwd
+    AGENT_CWD = roots[0];   // ★ 2026-10-16：片场有了独立工作区（E:\filmflow），它就是 cwd
     //（原来是 join(roots[0], '.film-agent') —— 那个临时目录已完成使命）
     trace('agent cwd = ' + AGENT_CWD + '（它的 AGENTS.md 从这里读）');
   } catch (e) {
@@ -11843,7 +12066,7 @@ export function apply(ctx, config) {
     /*
      * ★★ **没有 webServer 时给一个空壳** —— 这是让插件在 headless 里也能用的关键。
      *
-     * 2026-10-20 实测（`~\.dsh\filmflow-trace.log`）：
+     * 2026-10-20 实测（`C:\Users\PC\.dsh\filmflow-trace.log`）：
      *     apply() 进入; ctx.webServer=undefined
      *     中止：webServer.register 不可用
      * ⇒ **早退把后面的四个工具注册全跳过了** ✗ ⇒ headless 的 agent 拿不到片场工具 ✗
@@ -11985,7 +12208,7 @@ export function apply(ctx, config) {
  *
  * 为什么从读接口挪出来：这段会**写盘**（project.json、storyboard-v3、genrows-v3），
  * 而它原来挂在每次 GET /filmflow/state 上 —— 读一个状态在改文件，还会让 stages
- * 缓存永远失效（示例4 每轮被重写一次，单项目 600ms）。现在只在启动后跑一遍，
+ * 缓存永远失效（测试4 每轮被重写一次，单项目 600ms）。现在只在启动后跑一遍，
  * MIG_STAMP 保证同一个版本不会重复迁移。
  */
 function migrateProjectOnce(root) {
@@ -12187,7 +12410,7 @@ function migrateProjectOnce(root) {
     /*
      * 上次关程序时可能刚加过行（没走到写回）⇒ 启动补一次单元编号。
      * **只补当前这部**（用户 2026-11-16 只要求"我这部的标号自动就有"）；
-     * 2026-11-16 实测：全项目扫会把 空白片 那种几十镜没分组的片子一次灌进上百个单元 —— 越权。
+     * 2026-11-16 实测：全项目扫会把 空白3 那种几十镜没分组的片子一次灌进上百个单元 —— 越权。
      */
     if (CURRENT && existsSync(CURRENT)) {
       try { autoCoverUnits(CURRENT); } catch (e) { trace('[生成单元] 启动补单元失败：' + String((e && e.message) || e)); }
@@ -12212,6 +12435,8 @@ function migrateProjectOnce(root) {
               userTemplates: userTemplatesPath(),
               userCount: readUserTemplates().length,
               tplCount: readTemplates().length,
+              /* 诊断（2026-12-02）：agent 拿到的「当前在看」第一句 —— 排查"它不知道自己在角色卡上"用 */
+              view: (() => { try { return String(viewContextText()).split("\n")[0]; } catch { return ""; } })(),
             });
           },
         }),
@@ -12602,8 +12827,8 @@ function migrateProjectOnce(root) {
   /* ---- GET /filmflow/unit-plan ----
    *
    * 「这个单元真发出去的会是哪几张图、@图片N 各是谁」—— 只读、不花钱、不写文件。
-   * 2026-11-15 的 u07 事故（某角色出现在林的位置）事后复盘时最大的障碍是：
-   * 提示词里写着 @图片1~4 是某角色，实际请求里是另外几张图，**没有一处能查这个映射**。
+   * 2026-11-15 的 u07 事故（唐老板出现在林的位置）事后复盘时最大的障碍是：
+   * 提示词里写着 @图片1~4 是唐老板，实际请求里是另外几张图，**没有一处能查这个映射**。
    * 所以把 refsForUnit + refsBlock 的结果直接摊开给人看；点 ▶ 之前先用它对一遍。
    */
   try {
@@ -12630,7 +12855,7 @@ function migrateProjectOnce(root) {
               const voicesIn = voicesForUnit(root, refList, rowsIn);
               const dur = rowsIn.reduce((a, r) => a + (Number(r.dur) || 0), 0) || Number(u.durationSec) || 0;
               const block = refsBlock(rowsIn, refList, matList, voicesIn);
-              const prompt = composeUnitPromptV2({ rows: rowsIn, refs: refList, durationSec: dur, voices: voicesIn });
+              const prompt = composeUnitPromptV2({ rows: rowsIn, refs: refList, durationSec: dur, voices: voicesIn, looks: looksForUnit(root, u.covers), videos: videosForUnit(root, u) });
               const gen = readGen(root);
               const stored = (gen.unitRows || {})[id] || {};
               sendJson(res, 200, {
@@ -12936,7 +13161,13 @@ function migrateProjectOnce(root) {
               try {
                 const refs = cachedRefs(root);
                 const title = String(body?.title || '').trim();
-                const el = (refs.elements || []).find((x) => String(x.kind || '') === 'look' && String(x.name || '').trim() === title);
+                const elId = String(body?.lookElementId || '');
+                /*
+                 * 2026-12-02：口径节点的标题是「口径」，按名字找不到画风元素
+                 * ⇒ 客户端把 lookElementId 一起发回来，按 id 认。
+                 */
+                const el = (elId && (refs.elements || []).find((x) => String(x.kind || '') === 'look' && String(x.id || '') === elId))
+                  || (refs.elements || []).find((x) => String(x.kind || '') === 'look' && String(x.name || '').trim() === title);
                 if (!el) return sendJson(res, 404, { ok: false, error: '没有这个画风元素：' + title });
                 const n = writeLookGroup(root, el, String(body?.text || ''));
                 trace('[画风整组写回] ' + title + ' → ' + n + ' 行');
@@ -13166,7 +13397,7 @@ function migrateProjectOnce(root) {
                     if (kept && String(cur.source || '') !== 'program') continue;
                     const rowsIn = (u.covers || []).map((no) => byNo0.get(String(no))).filter(Boolean);
                     /* v.rows 而不是 rows —— 别处的 const rows 在下面才声明，这里引用会踩 TDZ（2026-11-09 修）*/
-                    const text = composeUnitPrompt(rowsIn, refsForUnit(root, u, v.rows), materialsForUnit(root, u));
+                    const text = composeUnitPrompt(rowsIn, refsForUnit(root, u, v.rows), materialsForUnit(root, u), looksForUnit(root, u.covers).map((x) => x.text).join('；'));
                     if (!text) continue;
                     gen0.unitRows = gen0.unitRows || {};
                     gen0.unitRows[u.id] = { ...cur, id: u.id, covers: (u.covers || []).map(String), prompt: text, durationSec: Number(u.durationSec) || 0, source: 'program', updatedAt: new Date().toISOString() };
@@ -13339,7 +13570,7 @@ function migrateProjectOnce(root) {
                   try { droppedNodes += dropElementNodes(root, x, '元素已合并到「' + String(keep.name) + '」'); } catch { /* 忽略 */ }
                 }
               } else if (action === 'split') {
-                /* 把一个元素按镜号切成两个（某角色 → 某角色 + 某角色·年轻版 这类） */
+                /* 把一个元素按镜号切成两个（唐老板 → 唐老板 + 唐老板·年轻版 这类） */
                 const el = findEl(body.id);
                 if (!el) return sendJson(res, 404, { ok: false, error: '没有这个元素' });
                 const move = (Array.isArray(body.shots) ? body.shots : []).map(String).filter(Boolean);
@@ -13452,6 +13683,38 @@ function migrateProjectOnce(root) {
                   + '（镜 ' + (added.material.shots || []).join('/') + '）');
                 /* 立刻回：后面那段 writeRefs(refs) 用的是进路由时读的旧对象，会把新素材冲掉 */
                 trace('[参考素材] ' + root + ' addMaterial（' + notes.join('；') + '）');
+                return sendJson(res, 200, { ...refsPayload(root), notes, droppedNodes });
+              } else if (action === 'addVideoMaterial') {
+                /*
+                 * 参考视频（2026-12-02）：和 addMaterial 同一套规则 —— 本片直接挂，
+                 * 别片的复制一份进来；内容相同复用同一条「视频N」。
+                 */
+                let src = String(body.src || '').replace(/\\/g, '/');
+                if (!src || src.includes('..')) return sendJson(res, 400, { ok: false, error: '路径不合法' });
+                if (!/\.(mp4|mov|webm)$/i.test(src)) return sendJson(res, 400, { ok: false, error: '参考视频只能是 mp4/mov/webm' });
+                const fromRawV = String(body.fromRoot || '').replace(/[\\/]+$/, '');
+                const fromRootV = fromRawV ? discoverProjects(roots, explicit).find((r) => r.toLowerCase() === fromRawV.toLowerCase()) : root;
+                if (fromRawV && !fromRootV) return sendJson(res, 400, { ok: false, error: '来源项目不在已发现的项目里' });
+                const absSrcV = join(fromRootV, ...src.split('/'));
+                if (!existsSync(absSrcV)) return sendJson(res, 404, { ok: false, error: '视频不在了：' + src });
+                if (String(fromRootV).toLowerCase() !== String(root).toLowerCase()) {
+                  const base = safeMaterialName(src.split('/').pop() || 'ref.mp4');
+                  const stamp = new Date().toISOString().replace(/[-:.TZ]/g, '').slice(0, 12);
+                  const rel = REF_COPY_DIR + '/' + stamp + '-' + base;
+                  const absOut = join(root, ...rel.split('/'));
+                  try {
+                    mkdirSync(dirname(absOut), { recursive: true });
+                    copyFileSync(absSrcV, absOut);
+                  } catch (e) {
+                    return sendJson(res, 500, { ok: false, error: '复制失败：' + String((e && e.message) || e) });
+                  }
+                  src = rel;
+                  notes.push('从「' + String(fromRootV).split(/[\\/]/).pop() + '」复制 1 条视频进来');
+                }
+                const addedV = attachVideoMaterial(root, { video: src, shots: (Array.isArray(body.shots) ? body.shots : []).map(String) });
+                if (!addedV.ok) return sendJson(res, 400, addedV);
+                notes.push((addedV.reused ? '这条视频已经在库里：' : '加了 ') + addedV.material.label);
+                trace('[参考视频] ' + root + ' addVideoMaterial（' + notes.join('；') + '）');
                 return sendJson(res, 200, { ...refsPayload(root), notes, droppedNodes });
               } else if (action === 'dropMaterial') {
                 const dropped = detachMaterial(root, { id: String(body.id || ''), shots: (Array.isArray(body.shots) ? body.shots : []).map(String) });
@@ -13791,8 +14054,9 @@ function migrateProjectOnce(root) {
                   provider: isArk ? "ark" : "pippit",
                   image: isArk ? MEDIA.arkModels('image') : MEDIA.IMAGE_MODELS,
                   video: isArk ? MEDIA.arkModels('video') : MEDIA.VIDEO_MODELS,
-                  // 音频：豆包语音《音频生成》（2026-10-28 接入，同步返回 base64）
-                  audio: isArk ? MEDIA.ARK_AUDIO_MODELS : {},
+                  /* 音频：2026-12-02 用户定「只先接方舟的 Seed Audio 1.5」
+                   * ⇒ 只下发 AUDIO_PUBLIC_MODELS；1.0（豆包语音）/ 3.0（未授权）不出现 */
+                  audio: isArk ? MEDIA.AUDIO_PUBLIC_MODELS : {},
                   credit: isArk ? "" : await MEDIA.credit(),
                   hasKey: MEDIA.hasKey(),
                 });
@@ -13938,12 +14202,49 @@ function migrateProjectOnce(root) {
                   writeGen(root, gen);
                   return sendJson(res, 200, { ok: true, no, params: cur1.params });
                 }
-                if (unitId && ['genUnit', 'cancelUnit', 'setUnitPrompt'].includes(action)) {
+                if (unitId && ['genUnit', 'cancelUnit', 'setUnitPrompt', 'editAsset', 'extendAsset'].includes(action)) {
                   const U = readUnits(root);
                   const u = U.units.find((x) => String(x.id) === unitId);
                   if (!u) return sendJson(res, 404, { ok: false, error: '没有这个生成单元：' + unitId + '（先用 filmflow_units 分好组）' });
                   const key = unitKeyOf(unitId);
                   if (action === 'cancelUnit') return sendJson(res, 200, MEDIA.cancelJob(root, key));
+                  /*
+                   * 视频编辑 / 延长（2026-12-02）：对**已有成片**动手，不当参考、不重新生成。
+                   * 官方：编辑 duration=-1、ratio=adaptive；延长可设 4–30、ratio=adaptive。
+                   * 提示词动词由程序注入 —— 否则模型按"参考"处理，给你重拍一条。
+                   */
+                  if (action === 'editAsset' || action === 'extendAsset') {
+                    const assetId = String(body.assetId || '');
+                    const items = (MEDIA.readAssets(root).items || []);
+                    const srcAsset = items.find((a) => String(a.id || '') === assetId);
+                    if (!srcAsset || !srcAsset.src) return sendJson(res, 404, { ok: false, error: '找不到这条成片：' + assetId });
+                    const instr = String(body.text || '').trim();
+                    if (!instr) return sendJson(res, 400, { ok: false, error: '写一句要改什么（编辑）或续写什么（延长）' });
+                    const isExtend = action === 'extendAsset';
+                    const prompt = isExtend
+                      ? ('延长视频，衔接 @视频1 画面内容和主体继续生成：' + instr + '。保持人物主体、场景、画面风格、声音音效一致。')
+                      : ('编辑 @视频1，保持人物、动作及画风不变，仅：' + instr);
+                    const durE = isExtend ? Math.max(4, Math.min(30, Number(body.durationSec) || 5)) : -1;
+                    const rE = MEDIA.startJobFor(root, {
+                      key,
+                      title: '组' + unitId + (isExtend ? '（延长）' : '（编辑）'),
+                      media: {
+                        type: 'video',
+                        model: String(body.model || 'doubao-seedance-2-5-260628'),
+                        prompt,
+                        videoUrls: [String(srcAsset.src)],
+                        durationSec: durE,
+                        ratio: 'adaptive',
+                        resolution: String(body.resolution || (srcAsset.params && srcAsset.params.resolution) || '720p'),
+                        generateAudio: true,
+                        watermark: false,
+                        taskType: isExtend ? 'extend' : 'edit',
+                        from: assetId,
+                      },
+                    });
+                    trace('[视频' + (isExtend ? '延长' : '编辑') + '] ' + unitId + ' ← ' + assetId + '：' + instr.slice(0, 40));
+                    return sendJson(res, 200, { ok: true, id: unitId, assetId, mode: isExtend ? 'extend' : 'edit', taskId: String((rE && rE.taskId) || '') });
+                  }
                   const gen = readGen(root);
                   const cur = (gen.unitRows || {})[unitId] || { attempts: [] };
                   if (action === 'setUnitPrompt') {
@@ -13954,7 +14255,7 @@ function migrateProjectOnce(root) {
                     /*
                      * 「保存提示词」不等于「我改过」（2026-11-15 实测踩到）：
                      * 打开弹层看一眼就点保存，会把当时的程序稿冻成 human，从此再也不跟着表格重算 ——
-                     * 示例6 的 u03 就是这么留成旧格式的（文字和上一次提交的稿一字不差）。
+                     * 测试6 的 u03 就是这么留成旧格式的（文字和上一次提交的稿一字不差）。
                      * 所以先比一次程序稿：一模一样就还记 program（还要不要 human 的语义，看的是"有没有改"）。
                      */
                     let sameAsProgram = false;
@@ -13964,7 +14265,7 @@ function migrateProjectOnce(root) {
                       const rowsS = rowsAllS.filter((r) => wantS.has(String(r.no)));
                       const refsS = refsForUnit(root, u, rowsAllS);
                       const durS = rowsS.reduce((a, r) => a + (Number(r.dur) || 0), 0) || Number(u.durationSec) || 0;
-                      const progS = composeUnitPromptV2({ rows: rowsS, refs: refsS, durationSec: durS, voices: voicesForUnit(root, refsS, rowsS) });
+                      const progS = composeUnitPromptV2({ rows: rowsS, refs: refsS, durationSec: durS, voices: voicesForUnit(root, refsS, rowsS), looks: looksForUnit(root, u.covers), videos: videosForUnit(root, u) });
                       const norm = (s) => String(s || '').replace(/\r\n/g, '\n').replace(/\s+/g, ' ').trim();
                       sameAsProgram = !!norm(progS) && norm(progS) === norm(txt);
                     } catch { /* 比不出来就当人改过，保守 */ }
@@ -14000,7 +14301,7 @@ function migrateProjectOnce(root) {
                   } else {
                     try { prompt = composeUnitPromptV2({ rows: rowsIn, refs: refList, durationSec: durRows, voices: voicesIn }); } catch (e) { trace("[单元生成] V2 拼装失败：" + String((e && e.message) || e)); }
                     prompt = appendMaterialDuties(prompt, refList, matList);
-                    if (!prompt) prompt = injectLookSection(withFreshRefs(composeUnitPrompt(rowsIn, refList, matList), rowsIn, refList, matList, voicesIn), lookLine0);
+                    if (!prompt) prompt = injectLookSection(withFreshRefs(composeUnitPrompt(rowsIn, refList, matList, looksForUnit(root, u.covers).map((x) => x.text).join('；')), rowsIn, refList, matList, voicesIn), lookLine0);
                   }
                   trace("[单元生成] 提示词口径=" + (human ? "human(原样)" : (body.prompt != null ? "画布传入" : "program-v2")) + "，字数=" + prompt.length);
                   if (!prompt) return sendJson(res, 400, { ok: false, error: '这个单元没有提示词（组内各镜的画面/台词都是空？）' });
@@ -14061,6 +14362,7 @@ function migrateProjectOnce(root) {
                       model,
                       prompt,
                       imageUrls: refImgs,
+                      videoUrls: (videosForUnit(root, u) || []).map((v) => v.video),
                       audioUrls: audioRefs,
                       durationSec: Number(u.durationSec) || 0,
                     },
@@ -14728,7 +15030,7 @@ function migrateProjectOnce(root) {
                   || all.find((x) => String(x.key || '') === want);
                 if (!subject) throw new Error('找不到角色节点：' + want);
 
-                /* 文字字段：**只看这个角色自己的子节点**（原来在整部片里找，某角色拿到了林的身份） */
+                /* 文字字段：**只看这个角色自己的子节点**（原来在整部片里找，唐老板拿到了林的身份） */
                 const kids = [];
                 const walkKids = (x) => { for (const c of x.children || []) { kids.push(c); walkKids(c); } };
                 walkKids(subject);
@@ -15913,8 +16215,8 @@ const pBool = (desc) => ({ type: 'boolean', description: desc });
      * 在 DSH 里，四把工具是 **scoped 副本**、`project` 被写死（见 setup）。
      * 但在 headless 形态下没有 `ensureAgent`/`setup` ⇒ 用的是这些**全局**工具、
      * `project` 参数没人填 ⇒ `want` 是空的 ⇒ 返回**全部项目** ✗
-     * ⇒ 实测后果：独立版问《示例片2》，它却把《模板片》《示例片》混在一起答，
-     *   答出"在项目「新片」里…某角色、某角色、医生"（那是《示例片》的人物）✗
+     * ⇒ 实测后果：独立版问《测试2》，它却把《新片》《测试》混在一起答，
+     *   答出"在项目「新片」里…陈默、江屹、医生"（那是《测试》的人物）✗
      *
      * 所以：独立版 spawn headless 时带 `FILMFLOW_PROJECT=<项目根>`，
      * 这里兜底取它 ⇒ 工具就只认这一部片 ✓
@@ -15936,9 +16238,9 @@ const pBool = (desc) => ({ type: 'boolean', description: desc });
     /*
      * ★★ **匹配顺序（2026-10-19 实测补的一条）**
      *
-     * 原来只有「包含匹配」✗ —— 实测踩到：请求 `<片库根>\测试`，
-     * 而 `<片库根>\示例2` **包含** `<片库根>\测试` ⇒ **两个都命中**，
-     * 报告里《示例片2》排在了《示例片》前面 ✗
+     * 原来只有「包含匹配」✗ —— 实测踩到：请求 `E:\filmflow\测试`，
+     * 而 `E:\filmflow\测试2` **包含** `E:\filmflow\测试` ⇒ **两个都命中**，
+     * 报告里《测试2》排在了《测试》前面 ✗
      *
      * 所以顺序必须是：
      *   ① **root 精确相等**（规范化斜杠、去尾斜杠、忽略大小写）
@@ -15955,7 +16257,7 @@ const pBool = (desc) => ({ type: 'boolean', description: desc });
     if (exactId.length) return exactId.slice(0, 1);
     const keep = all.filter((p) => p.title.toLowerCase().includes(w) || norm(p.root).includes(nw));
     if (keep.length) {
-      // 命中多个 ⇒ 取 root 最短的（最具体，避开「测试」被「示例2」裹住的情况）
+      // 命中多个 ⇒ 取 root 最短的（最具体，避开「测试」被「测试2」裹住的情况）
       return keep.slice().sort((a, b) => norm(a.root).length - norm(b.root).length).slice(0, 1);
     }
     const avail = all.map((p) => '「' + p.title + '」' + p.root).join('　');
@@ -16092,7 +16394,7 @@ const pBool = (desc) => ({ type: 'boolean', description: desc });
         L.push('【项目说明】' + p.note);
       }
       /*
-       * ★ 空画布 / 跳步（2026-11-10 用户报 示例5）：空白骨架的项目一道工序都没有，
+       * ★ 空画布 / 跳步（2026-11-10 用户报 测试5）：空白骨架的项目一道工序都没有，
        *   原来的报告里「工序」下面是空的、「下一步」照样让 agent 挑节点 —— 它只能自己发明，
        *   于是先建了分镜脚本、后又建剧本，编号倒着来。
        *   ⇒ 这里直接把**起手顺序**写在报告里，空项目第一眼就能看到该按什么顺序铺。
@@ -16357,7 +16659,7 @@ const pBool = (desc) => ({ type: 'boolean', description: desc });
      * ★ 子节点要**两处都算**：`children` 是 project.json 里声明的，
      *   `content` 是文件解析出来的（list 形态一个条目一个节点就在这儿）。
      *   画布的 `branch()` 本来就两个都遍历 ✓，这里之前只算 children ✗
-     *   ⇒ agent 在报告里看不到「某角色」「某角色」这些条目节点，以为没有。
+     *   ⇒ agent 在报告里看不到「周衍」「陈默」这些条目节点，以为没有。
      */
     const allKids = [...(n.children || []), ...(n.content || [])];
     L.push(
@@ -16396,7 +16698,7 @@ const pBool = (desc) => ({ type: 'boolean', description: desc });
          * ★★ **把定义记下来** —— 每个项目的 agent 要拿到"绑死自己项目"的副本。
          *
          * 用户 2026-10-16 报的串台：那个 agent 调 `filmflow_board` **不带参数**
-         * → 拿到【全部项目】的报告 → 示例片内容多 → 它就聊示例片 ✗
+         * → 拿到【全部项目】的报告 → 赛博故事内容多 → 它就聊赛博故事 ✗
          * 而这个口子在"工具限制死"之后**仍然开着**（那四把工具本来就在它手里）。
          */
         AGENT_TOOLS.push(def);
@@ -17205,7 +17507,7 @@ const pBool = (desc) => ({ type: 'boolean', description: desc });
           '**它能引用画布上任意一张图**（"照着这张画"就是这么做的）：',
           '· `node:3.1.1` —— 那个节点**当前的那张图**（生成的成片优先，没有就用它绑的参考图）',
           '· `素材/林.png` —— 片目录里的相对路径（素材库的图都在 `素材/` 下）',
-          '· `~\\.dsh\\attachments\\v1\\objects\\xx\\yyyy` —— **用户在对话框里发给你的图**（2026-11-16 新增）：' +
+          '· `C:\\Users\\PC\\.dsh\\attachments\\v1\\objects\\xx\\yyyy` —— **用户在对话框里发给你的图**（2026-11-16 新增）：' +
           '附件没有扩展名也认，程序按内容判断格式、拷进 `素材/`（同一张只存一次），再绑上去。',
           '',
           '**用户发图给你并说"放到某个节点上"时**：把他给的附件路径直接当 `use` 传进来，别回"请你拖到画布上"。',
@@ -17876,7 +18178,7 @@ const pBool = (desc) => ({ type: 'boolean', description: desc });
           '日常一镜一条提示词用速查就够，不必为了简单镜头拉几万字。',
         ].join('\n'),
         parameters: params({
-          model: pStr('模型 id 或名字，例如 "Seedance 2.5"、"doubao-seedream-5-5-261028"、"Seedream 5.5"、"音频"'),
+          model: pStr('模型 id 或名字，例如 "Seedance 2.5"、"doubao-seedream-5-5-261028"、"Seedream 5.5"、"音频"（= Seed Audio 1.5）'),
           full: pBool('要完整 skill 全文就传 true（Seedance 2.0 / 2.5、Seedream 4.0–5.0 都有全文；音频没有）'),
         }),
         output: { schema: OUT_SCHEMA, render: OUT_RENDER },
@@ -17899,7 +18201,7 @@ const pBool = (desc) => ({ type: 'boolean', description: desc });
           }
           if (!file) {
             throw new Error('不认识这个模型：' + raw
-              + '\n可用：Seedance 2.5 / Seedance 2.0（含 fast、mini）/ Seedream 5.5、5.0 系列 / Seedream 4.5、4.0 / 音频（Seed-Audio 1.0）');
+              + '\n可用：Seedance 2.5 / Seedance 2.0（含 fast、mini）/ Seedream 5.5、5.0 系列 / Seedream 4.5、4.0 / 音频（Seed Audio 1.5）');
           }
           const GDIR = join(dirname(fileURLToPath(import.meta.url)), 'guides');
           let text = '';
@@ -18018,6 +18320,40 @@ const pBool = (desc) => ({ type: 'boolean', description: desc });
 
       trace('[工具] 已注册 ' + AGENT_TOOLS.length + ' 把：'
         + AGENT_TOOLS.map((d) => String(d && d.name).replace(/^filmflow_/, '')).join(' / '));
+
+      /*
+       * ══ 崩溃诊断（2026-12-02）════════════════════════════════════════
+       *
+       * 用户报「片场已退出 · 后台服务异常退出（code 4294967295）」。翻日志：
+       * dsh.log 里 13 次退出，12 次是 `3221226505`（= 0xC0000409，原生 abort），
+       * 最后一次是 `4294967295`（= -1，被外部终结）。**都没有任何 JS 栈**，
+       * 说明不是普通异常，得先把"死在哪儿 / 死前内存多少"留下来：
+       *
+       *   ① 未处理拒绝 → 只记一行，**不退出**（DSH 里零星拒绝很常见，不能一见就死）
+       *   ② 未捕获异常 → 先记栈，再按 Node 默认走（exit 1），比 -1 好认
+       *   ③ 每 5 分钟记一次 rss/heap —— 判断是不是涨上去被 V8 abort 掉的
+       */
+      try {
+        process.on('unhandledRejection', (e) => {
+          try { trace('[未处理拒绝] ' + String((e && (e.stack || e.message)) || e).slice(0, 600)); } catch { /* 忽略 */ }
+        });
+        process.on('uncaughtException', (e) => {
+          try { trace('[未捕获异常] ' + String((e && e.stack) || e).slice(0, 1200)); } catch { /* 忽略 */ }
+          process.exit(1);
+        });
+        const memTimer = setInterval(() => {
+          try {
+            const m = process.memoryUsage();
+            trace('[进程] rss=' + Math.round(m.rss / 1048576) + 'MB heap=' + Math.round(m.heapUsed / 1048576)
+              + '/' + Math.round(m.heapTotal / 1048576) + 'MB ext=' + Math.round(m.external / 1048576) + 'MB');
+          } catch { /* 忽略 */ }
+        }, 5 * 60 * 1000);
+        if (memTimer.unref) memTimer.unref();
+        ctx.effect(() => () => clearInterval(memTimer), 'filmflow: memory heartbeat');
+        trace('[诊断] 崩溃留痕已挂上（未捕获异常 / 未处理拒绝 / 5 分钟内存心跳）');
+      } catch (e) {
+        trace('[诊断] 挂不上：' + String((e && e.message) || e));
+      }
 
       /* 启动后跑一次迁移（读接口不再写盘） */
       setTimeout(() => {

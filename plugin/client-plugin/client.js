@@ -244,7 +244,62 @@ function buildEditNode(root) {
    */
   const fitNodeWidth = () => {
     if (!left || !prev) return;
+    /* 2026-12-02：节点被摆到画布最右边之后，"右侧剩余空间"没有意义，按固定宽度 */
+    if (node.dataset.farRight === '1') {
+      node.style.width = (wide ? 1400 : 1100) + 'px';
+      left.style.width = '392px';
+      prev.style.width = '392px';
+      prev.style.height = '221px';
+      return;
+    }
     const world = document.querySelector('.ff-world');
+  /*
+   * 悬停高亮（2026-12-02 用户）：「鼠标移到某个节点上方时，跟那个节点相关的线就要变成绿色」。
+   * 委托挂在 world 上：mouseover 时找最近的 .ff-node[data-node-key]，
+   * 把它的 key + 它下面所有节点（图片节点在这种结构里是子节点）的 key 收集起来，
+   * 然后给 ff-links 里 data-node 命中的、ff-lines 里 data-from/data-to 命中的 path 加 .hl。
+   */
+  const FFN = '.ff-node[data-ffkey]';
+  const hlClear = () => {
+    if (!world) return;
+    for (const p of world.querySelectorAll('svg.ff-lines path.hl, svg.ff-links path.hl')) p.classList.remove('hl');
+  };
+  let hlLast = null;
+  const hlApply = (node) => {
+    hlClear();
+    if (!world || !node) return;
+    const keys = new Set();
+    const push = (e) => { const k = e && e.dataset && e.dataset.ffkey; if (k) keys.add(String(k)); };
+    push(node);
+    const host = node.closest ? node.closest(FFN) : null;
+    if (host) push(host);
+    /* 图片节点是主体的**子节点**（不在 .ff-node 里面，而在同级的 .ff-kids 里）
+       ⇒ 从最近的 .ff-tree 往上找整条分支，这样悬停「林」也点亮「林·参考图」的线 */
+    const br = node.closest ? node.closest('.ff-tree') : null;
+    if (br) { for (const m of br.querySelectorAll(FFN)) push(m); }
+    else { for (const m of node.querySelectorAll(FFN)) push(m); }
+    if (!keys.size) return;
+    for (const p of world.querySelectorAll('svg.ff-links path[data-node]')) {
+      if (keys.has(String(p.dataset.node))) p.classList.add('hl');
+    }
+    for (const p of world.querySelectorAll('svg.ff-lines path[data-from]')) {
+      if (keys.has(String(p.dataset.from)) || keys.has(String(p.dataset.to))) p.classList.add('hl');
+    }
+  };
+  if (world) {
+    world.addEventListener('mouseover', (e) => {
+      const n = e.target && e.target.closest ? e.target.closest(FFN) : null;
+      if (n === hlLast) return;
+      hlLast = n;
+      hlApply(n);
+    });
+    world.addEventListener('mouseout', (e) => {
+      if (hlLast && (!e.relatedTarget || !world.contains(e.relatedTarget))) {
+        hlLast = null;
+        hlClear();
+      }
+    });
+  }
     const stageEl = world && world.parentElement;
     let scale = 1;
     if (world && world.offsetWidth > 0) scale = world.getBoundingClientRect().width / world.offsetWidth;
@@ -1594,6 +1649,7 @@ function cardProject(card) {
  * 居中不再产生那种错觉 —— 所以恢复居中。
  */
 .ff-tree{display:flex;align-items:center;gap:0;position:relative}
+/* 2026-12-02 用户：「排列方式还是换回去」—— 子节点回到一列竖排（方块排列已撤销） */
 .ff-kids{position:relative;display:flex;flex-direction:column;gap:9px;padding-left:34px}
 /*
  * 导线层：SVG 绝对定位铺在 world 里，**不占布局空间**（否则会把整棵树挤下去）。
@@ -1602,7 +1658,7 @@ function cardProject(card) {
 .ff-lines{position:absolute;left:0;top:0;pointer-events:none;z-index:0;overflow:visible}
 /* 连接线（D39）：图片节点 → 生成单元的行。常显、虚线、不进表格、不参与布局 */
 .ff-links{position:absolute;left:0;top:0;pointer-events:none;z-index:0;overflow:visible}
-.ff-link-line{fill:none;stroke:#fff;stroke-width:0.7;stroke-opacity:.7;
+.ff-link-line{fill:none;stroke:var(--ff-line);stroke-width:1.2;stroke-opacity:.85;
   stroke-linecap:round;vector-effect:non-scaling-stroke}
 .ff-link-dot{fill:#fff;fill-opacity:.9}
 /* 图片节点兼容器（D39）：节点里的参考图 */
@@ -1653,6 +1709,12 @@ function cardProject(card) {
 .ff-media-addimg{font-size:11px;padding:2px 8px;border-radius:6px;cursor:pointer;
   border:1px dashed var(--dsw-alias-border-l2);background:transparent;color:var(--dsw-alias-label-primary)}
 .ff-media-addimg:hover{border-color:var(--dsw-alias-brand-primary)}
+/* 音频节点（2026-12-02）：预览框里的播放器 + 参考音频清单 */
+.ff-media-audio{width:100%;height:34px;display:block}
+.ff-media-audio.sm{height:28px;flex:1;min-width:0}
+.ff-media-reflist{display:flex;flex-direction:column;gap:4px;padding:4px 2px 0}
+.ff-media-refrow{display:flex;align-items:center;gap:4px}
+.ff-media-refrow .ff-media-addimg{font-size:10px;padding:0 6px;line-height:18px}
 .ff-world > .ff-tree{position:relative;z-index:1}
 /* 导线由 drawConnectors() 用 SVG 画（见 layoutBraces），下面这些伪元素规则已废弃 */
 .ff-kids > .ff-tree{position:relative}
@@ -1773,6 +1835,8 @@ function cardProject(card) {
 .ff-tbl td{white-space:pre-wrap;min-width:56px}
 .ff-tbl-grp td{background:var(--dsw-alias-bg-layer-2);font-weight:600}
 .ff-node{position:relative}
+/* 2026-12-02 用户：所有文字节点加白边框（图片节点/表格/剪辑节点各有自己的框） */
+.ff-node:not(.media):not(.tbl):not(.edit){border:1px solid rgba(255,255,255,.45)}
 /*
  * 工具按钮：贴着节点右边缘（margin 0），中间那点空隙用 **padding** 给 ——
  * padding 属于按钮容器，鼠标从节点滑向按钮的途中一直在 hover 区里，
@@ -2034,7 +2098,13 @@ th.ff-tbl-unit{color:var(--dsw-alias-label-tertiary)}
 td.ff-tbl-span{vertical-align:middle}
 /* 生成/预览不是一个"列"：行尾两个窄格的小图标，跟 ✕ 一样是操作，不是数据 */
 .ff-tbl-gen-cell{width:34px;min-width:34px;max-width:34px;padding:2px}
-.ff-tbl-thumb-cell{width:54px;min-width:54px;max-width:54px;padding:2px}
+.ff-tbl-thumb-cell{width:auto;min-width:54px;max-width:none;padding:2px}
+/* 2026-12-02 用户：预览格展示**全部**素材，新素材排右边（一行横向排开） */
+.ff-tbl-thumbs{display:flex;gap:3px;align-items:center;flex-wrap:nowrap}
+/* 2026-12-02：预览格下面的「编 / 延」 */
+.ff-asset-ops{display:flex;gap:3px;margin-top:3px}
+.ff-asset-op{font-size:10.5px;line-height:1;padding:2px 5px;border-radius:4px;cursor:pointer;opacity:.8}
+.ff-asset-op:hover{opacity:1}
 /* 行尾操作格：▶ 生成 + ✕ 删行（都不占"数据列"，表头只有一个空格） */
 /* 参数格：一格显示「清晰度 · 模型 · 比例」，点开是三个下拉 */
 .ff-tbl-params{width:104px;min-width:104px;max-width:104px;padding:2px 4px;vertical-align:middle}
@@ -2056,7 +2126,9 @@ td.ff-tbl-span{vertical-align:middle}
 .ff-ref-chip.ff-ref-voice{border-color:rgba(120,200,255,.55)}
 .ff-ref-chip.ff-ref-voice .ff-voice-ic{font-size:11px;line-height:1}
 /* 音色连线：浅蓝虚线，和图片实线区分 */
-.ff-link-line[data-kind="voice"]{stroke:rgba(120,200,255,.75);stroke-dasharray:4 3}
+/* 2026-12-02 悬停高亮：鼠标停在节点上，跟它相关的线变绿 */
+.ff-lines path.hl, .ff-links path.hl{stroke:#35d06a !important;stroke-opacity:1 !important}
+/* 2026-12-02：音色线也并进统一款式，不再单独上色 */
 .ff-ref-chip.ff-ref-mat span{color:var(--dsw-alias-label-secondary)}
 .ff-ref-chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ff-ref-ghost{font-size:10.5px;line-height:16px;color:var(--dsw-alias-label-tertiary);cursor:pointer;border-bottom:1px dashed var(--dsw-alias-border-l2)}
@@ -2580,67 +2652,6 @@ body{
 				return Object.assign({}, st, { projects: [cardProject(CARD)], current: "card:" + CARD.id });
 			}
 
-			/**
-			 * 人物卡画布的「＋」菜单（2026-11-30 方案 B）。
-			 * 只列人物需要的三种 —— 别的节点在这一屏本来就没有入口。
-			 * @param anchor - 点开的那个 ＋
-			 */
-			async function openCardAddMenu(anchor) {
-				if (!CARD) return;
-				closeLayer(".ff-cardadd");
-				const menu = el("div", "ff-tpl ff-cardadd");
-				menu.append(el("div", "ff-tpl-hd", "在这张角色卡里加一个节点"));
-				const KINDS = [
-					["text", "✎ 文字节点", "随身物 / 口头禅 / 家庭关系 …"],
-					["image", "🖼 参考图组", "再来一组参考图，比如「表情参考」"],
-					["audio", "🔊 音色", "再来一条音色，比如「少年时期」"],
-				];
-				for (const [kind, label, note] of KINDS) {
-					const b = el("button", "ff-tpl-it", label);
-					b.title = note;
-					b.addEventListener("click", async (ev) => {
-						ev.stopPropagation();
-						closeLayer(".ff-cardadd");
-						const title = await askText("新节点叫什么", note, kind === "text" ? "" : "");
-						if (title === null) return;
-						try {
-							await post("/filmflow/library", { action: "addNode", id: CARD.id, title: String(title || "").trim(), kind });
-							SIG.tree = "";
-							await load();
-						} catch (e) { showNote("没加成：" + String((e && e.message) || e)); }
-					});
-					menu.append(b);
-				}
-				document.body.append(menu);
-				const r = anchor.getBoundingClientRect();
-				menu.style.left = Math.round(r.left) + "px";
-				menu.style.top = Math.round(r.bottom + 6) + "px";
-				/*
-				 * 失焦就关（2026-11-30 用户：「添加工具没有失焦取消功能」）。
-				 * 原来只能选一项、或者再点一次 ＋ —— 点画布空白 / 按 Esc 都关不掉，菜单一直挂着。
-				 * 用捕获阶段的 mousedown：按下就收，别等 click 冒泡到画布（会被画布拿去做平移）。
-				 */
-				let closed = false;
-				const onDoc = (ev) => {
-					if (menu.contains(ev.target) || anchor.contains(ev.target)) return;
-					dispose();
-				};
-				const onKey = (ev) => { if (ev.key === "Escape") { ev.preventDefault(); dispose(); } };
-				const dispose = () => {
-					if (closed) return;
-					closed = true;
-					document.removeEventListener("mousedown", onDoc, true);
-					document.removeEventListener("keydown", onKey, true);
-					try { menu.remove(); } catch { /* 已经没了 */ }
-				};
-				/* 迟一拍再挂：这一下 mousedown 正在处理，立刻挂上会被自己关掉 */
-				setTimeout(() => {
-					if (closed) return;
-					document.addEventListener("mousedown", onDoc, true);
-					document.addEventListener("keydown", onKey, true);
-				}, 0);
-			}
-
 			/** 删掉卡片上的一个额外节点。 */
 			async function removeCardExtra(n) {
 				if (!CARD) return;
@@ -2655,10 +2666,7 @@ body{
 			}
 			/** 全量状态。 */
 			let S = null;
-			/** 子节点超过这个数就默认折叠（58 个镜头堆一列没法看） */
-			const COLLAPSE_AT = 12;
-			/** 已经点开过的节点 key（折叠状态只存在内存里，刷新回到折叠） */
-			const EXPANDED = new Set();
+			/* 2026-12-02：「不要有收起功能」—— COLLAPSE_AT / EXPANDED 已删，子节点永远全展开 */
 
 			/** 模板清单缓存（一次会话只拉一次；宿主改了模板要刷新页面） */
 			let TPL_CACHE = null;
@@ -2678,6 +2686,8 @@ body{
 			let SEL = null;
 			/** 视图（平移 + 缩放）。 */
 			const VIEW = { x: 32, y: 32, s: 1 };
+/* 2026-12-02 用户：「打开一个项目画布位置就要直接是适应窗口」——记住已经适配过的项目（模块级，draw() 要用） */
+let FIT_ROOT = '';
 			/** 上一次渲染的指纹 —— 内容没变就不重建 DOM（否则每 1.5 秒闪一次）。 */
 			const SIG = { tree: "", bar: "", chips: "" };
 			/** 已经试过告诉宿主的片（别每轮轮询都重试）。 */
@@ -2705,8 +2715,7 @@ body{
 			}
 
 			let COMPACT = true;
-			/* 哪些文字节点的正文已经被点开（key）；默认不在这里 = 折叠 */
-			const TEXT_EXPANDED = new Set();
+			/* 2026-12-02：正文不折叠了（用户：「不要有收起功能」），TEXT_EXPANDED 已删 */
 			/*
 			 * 聚焦哪一道工序（'' = 全图）。用户 2026-10-23：
 			 * 「一个真实工程节点经常会非常多，但级不会无限多」——
@@ -2782,22 +2791,7 @@ body{
 				SIG.tree = "";
 				load();
 			});
-			/* 2026-11-11：正文改成"默认折叠、单击展开"之后，这个按钮变成"全部展开/全部收起" */
-			const btnDensity = el("div", "ff-btn", "全部展开");
-			btnDensity.title = "把所有文字节点的正文一次展开（再点一次全部收起）";
-			btnDensity.addEventListener("click", () => {
-				const all = Array.from(document.querySelectorAll(".ff-node-bd.folded"));
-				if (all.length) {
-					all.forEach((b) => { b.classList.remove("folded"); b.classList.add("expanded"); });
-					btnDensity.textContent = "全部收起";
-				} else {
-					document.querySelectorAll(".ff-node-bd.expanded").forEach((b) => {
-						b.classList.remove("expanded"); b.classList.add("folded");
-					});
-					TEXT_EXPANDED.clear();
-					btnDensity.textContent = "全部展开";
-				}
-			});
+			/* 2026-12-02：正文不折叠了，「全部展开/全部收起」按钮随之删掉（它本来也没挂到工具条上） */
 			/*
 			 * 聚焦工序（用户 2026-10-23）：一次只画一道工序的子树，画布利用率才够。
 			 * 选「全图」= 原来的完整导图。
@@ -2915,7 +2909,6 @@ body{
 						if (ACTIVE_CTX && ACTIVE_CTX.uiWorkspace) ACTIVE_CTX.uiWorkspace.openSession(id);
 					} catch (e) { showNote("打不开这条会话：" + String((e && e.message) || e)); }
 					closeSessions();
-					EXPANDED.clear();
 					SIG.tree = "";
 					await load();
 				};
@@ -3387,7 +3380,8 @@ body{
 				const bw = r.width / VIEW.s;
 				const bh = r.height / VIEW.s;
 				if (!bw || !bh) return;
-				VIEW.s = Math.max(0.2, Math.min((stage.clientWidth - 50) / bw, (stage.clientHeight - 50) / bh, 1.15));
+				/* 2026-12-02：自动适应窗口要能真正装下整张画布（大树可以到 ~0.07），下限放到 6% */
+				VIEW.s = Math.max(0.06, Math.min((stage.clientWidth - 50) / bw, (stage.clientHeight - 50) / bh, 1.15));
 				VIEW.x = 25;
 				VIEW.y = 25;
 				applyView();
@@ -4037,7 +4031,7 @@ body{
 
 					const rowName = el("div", "row");
 					const inp = el("input", "ff-inline-edit");
-					inp.placeholder = "元素名（例如：某角色 / A室）";
+					inp.placeholder = "元素名（例如：唐老板 / A室）";
 					rowName.append(inp);
 					box.append(rowName);
 
@@ -4096,7 +4090,39 @@ body{
 						pickImageFiles((files) => { picked = { type: "files", files }; showPicked(); });
 					});
 
-					bLib.addEventListener("click", () => {
+					bVid.addEventListener("click", () => {
+					area.textContent = "读取视频素材…";
+					fetchGlobalVideos()
+						.then((vids) => {
+							area.textContent = "";
+							if (!vids.length) { area.append(el("div", "row", "素材库里还没有视频（先在别的单元出一段）")); return; }
+							const grid = el("div", "ff-ref-pick-grid");
+							for (const it of vids) {
+								const cell = el("div", "ff-ref-pick-item");
+								const vd = el("video");
+								vd.src = assetFileUrl(it);
+								vd.muted = true;
+								vd.preload = "metadata";
+								vd.style.width = "100%";
+								vd.style.borderRadius = "4px";
+								cell.append(vd, el("div", "lab", String(it.film || "") + " " + String(it.nodeTitle || it.node || "")));
+								cell.title = String(it.src);
+								cell.addEventListener("click", () => {
+									(async () => {
+										await refPost(n, { action: "addVideoMaterial", src: it.src, fromRoot: it.root || root, shots });
+										wrap.remove();
+										showNote("已加参考视频：" + String(it.src).split("/").pop(), "ok");
+										await refreshAfterRefs();
+									})().catch((e) => showNote(String((e && e.message) || e)));
+								});
+								grid.append(cell);
+							}
+							area.append(el("div", "row", "视频（" + vids.length + " 条，时长/画幅自由）"), grid);
+						})
+						.catch((e) => { area.textContent = ""; showNote(String((e && e.message) || e)); });
+				});
+
+				bLib.addEventListener("click", () => {
 						area.textContent = "读取素材库…";
 						Promise.all([fetchGlobalImages(), fetchRoleImages()])
 							.then(([imgs, roles]) => {
@@ -4188,6 +4214,12 @@ body{
 			}
 
 			/** 全库图片（所有项目）。用户 2026-11-05：片里选素材看到的就是全局素材库。 */
+			/** 素材库里的**视频**（2026-12-02 参考视频用） */
+			async function fetchGlobalVideos() {
+				const j = await (await fetch("/filmflow/assets?action=list", { headers: { accept: "application/json" } })).json();
+				return (j.items || []).filter((x) => String(x.type) === "video");
+			}
+
 			async function fetchGlobalImages() {
 				const j = await (await fetch("/filmflow/assets?action=list", { headers: { accept: "application/json" } })).json();
 				return (j.items || []).filter((x) => String(x.type) === "image");
@@ -4543,8 +4575,14 @@ function openImageNodePicker(n, mode) {
 				const wrap = el("div", "ff-refs-panel");
 				const box = el("div", "box");
 				const head = el("div", "row");
-				const isAudio = mode === "audio";
-				head.append(el("div", "grow", (isAudio ? "给「" + String(n.title || "音频节点") + "」放一段音频" : (mode === "out" ? "给「" + String(n.title || "图片节点") + "」放一张成品图" : "给「" + String(n.title || "图片节点") + "」加参考图"))));
+				/* 2026-12-02：音频节点分两种动作 —— "audio"=上传成品音频，"refAudio"=加参考音频（生成的输入） */
+				const isRefAudio = mode === "refAudio";
+				const isAudio = mode === "audio" || isRefAudio;
+				head.append(el("div", "grow", (isRefAudio
+					? "给「" + String(n.title || "音频节点") + "」加参考音频（生成时当音色参考）"
+					: isAudio
+						? "给「" + String(n.title || "音频节点") + "」放一段成品音频"
+						: (mode === "out" ? "给「" + String(n.title || "图片节点") + "」放一张成品图" : "给「" + String(n.title || "图片节点") + "」加参考图"))));
 				const bClose = el("div", "ff-btn", "关闭");
 				bClose.addEventListener("click", () => wrap.remove());
 				head.append(bClose);
@@ -4557,9 +4595,12 @@ function openImageNodePicker(n, mode) {
 				box.append(area);
 
 				const rowBtn = el("div", "row");
-				const bLocal = el("div", "ff-btn", "选本地图片…");
+				/* 2026-12-02：音频只有"选本地音频"一条路（素材库的库存是图，参考视频对音频没意义） */
+				const bLocal = el("div", "ff-btn", isAudio ? "选本地音频…" : "选本地图片…");
 				const bLib = el("div", "ff-btn", "从素材库选…");
-				rowBtn.append(bLocal, bLib);
+				const bVid = el("div", "ff-btn", "参考视频…");
+				rowBtn.append(bLocal);
+				if (!isAudio) rowBtn.append(bLib, bVid);
 				box.append(rowBtn);
 
 				wrap.append(box);
@@ -4573,6 +4614,17 @@ function openImageNodePicker(n, mode) {
 				 */
 				const isOut = mode === "out";
 				const addOne = async (src, fromRoot) => {
+					/*
+					 * 2026-12-02：参考音频不走「媒体文件清单」，直接写节点的 media.refAudios
+					 * （生成时就是它进 content；一套数据只有一个源）。
+					 * 成品图/成品音频 → setLatest；参考图 → add。
+					 */
+					if (isRefAudio) {
+						const cur = Array.isArray(n.media && n.media.refAudios) ? n.media.refAudios.map(String) : [];
+						const next = [...new Set([...cur, String(src)])].filter((p) => /\.(mp3|wav)$/i.test(p)).slice(0, 3);
+						await post("/filmflow/media", { action: "set", root, key: n.key, fields: { refAudios: next } });
+						return;
+					}
 					await post("/filmflow/media-node", { root, key: n.key, action: (isOut || isAudio) ? "setLatest" : "add", src, fromRoot: fromRoot || root, type: isAudio ? "audio" : "image" });
 				};
 
@@ -5156,15 +5208,20 @@ function openImageNodePicker(n, mode) {
 								if (!spanCells.has(String(uU.id))) {
 									const td2 = el("td", "ff-tbl-thumb-cell ff-tbl-span");
 									if (spanN0 > 1) td2.rowSpan = spanN0;
-									const ua = uU.asset;
-									if (ua && ua.src) {
-										const uurl = "/filmflow/assets?action=file&root=" + encodeURIComponent(n.root || (current() && current().root) || "") + "&p=" + encodeURIComponent(ua.src);
+									const list = (Array.isArray(uU.assets) && uU.assets.length)
+										? uU.assets.slice().reverse()          /* 服务端新→旧；反过来渲染 = 新素材在右边 */
+										: (uU.asset && uU.asset.src ? [uU.asset] : []);
+									const rootNow = n.root || (current() && current().root) || "";
+									const box2 = el("div", "ff-tbl-thumbs");
+									for (const ua of list) {
+										if (!ua || !ua.src) continue;
+										const uurl = "/filmflow/assets?action=file&root=" + encodeURIComponent(rootNow) + "&p=" + encodeURIComponent(ua.src);
 										if (String(ua.type) === "image") {
 											const im = el("img", "ff-tbl-thumb-img");
 											im.src = uurl;
 											im.title = "点开看大图";
-											im.addEventListener("click", (ev) => { ev.stopPropagation(); openViewer({ root: n.root || (current() && current().root) || "", item: ua }); });
-											td2.append(im);
+											im.addEventListener("click", (ev) => { ev.stopPropagation(); openViewer({ root: rootNow, item: ua }); });
+											box2.append(im);
 										} else if (String(ua.type) === "video") {
 											/* 视频：直接渲染首帧（用户：「预览里无法预览，胶囊也太小」） */
 											const vd = el("video", "ff-tbl-thumb-vid");
@@ -5172,15 +5229,52 @@ function openImageNodePicker(n, mode) {
 											vd.muted = true;
 											vd.playsInline = true;
 											vd.preload = "metadata";
-											vd.title = "点开播放（这一组那一条）";
-											vd.addEventListener("click", (ev) => { ev.stopPropagation(); openViewer({ root: n.root || (current() && current().root) || "", item: ua }); });
-											td2.append(vd);
+											vd.title = "点开播放";
+											vd.addEventListener("click", (ev) => { ev.stopPropagation(); openViewer({ root: rootNow, item: ua }); });
+											box2.append(vd);
 										} else {
 											const tag = el("div", "ff-tbl-thumb-tag", String(ua.type) === "audio" ? "♪" : "▸");
-											tag.title = "点开播放（这一组那一条）";
-											tag.addEventListener("click", (ev) => { ev.stopPropagation(); openViewer({ root: n.root, item: ua }); });
-											td2.append(tag);
+											tag.title = "点开播放";
+											tag.addEventListener("click", (ev) => { ev.stopPropagation(); openViewer({ root: rootNow, item: ua }); });
+											box2.append(tag);
 										}
+									}
+									if (box2.children.length) td2.append(box2);
+									/*
+									 * 2026-12-02：视频编辑 / 延长 —— 对**最新一条成片**动手。
+									 * 编辑：保持其余不变，只改用户写的那一处（时长/画幅锁死跟随原片）。
+									 * 延长：接着往后生成（可设 4–30s）。
+									 * 产物按普通素材规则落回这一格，排在最右。
+									 */
+									const latestA = (Array.isArray(uU.assets) && uU.assets[0]) || uU.asset;
+									if (latestA && latestA.id && String(latestA.type) === "video") {
+										const doOp = async (kind) => {
+											const isExtend = kind === "extendAsset";
+											const text = window.prompt(isExtend ? "接着往后生成什么？（一句话）" : "要改什么？（其余保持不变）", "");
+											if (!text) return;
+											try {
+												const r = await post("/filmflow/gen", {
+													root: n.root || (current() && current().root) || "",
+													action: kind,
+													id: String(uU.id || ""),
+													assetId: String(latestA.id),
+													text,
+													durationSec: isExtend ? 5 : -1,
+												});
+												if (!r || !r.ok) throw new Error((r && r.error) || "提交失败");
+												showNote((isExtend ? "已提交延长" : "已提交编辑") + "（出片后自动排在这一格最右）", "ok");
+												setTimeout(() => { SIG.tree = ""; void load(); }, 1200);
+											} catch (e) { showNote(String((e && e.message) || e)); }
+										};
+										const bc = el("div", "ff-btn ff-asset-op", "编");
+										bc.title = "编辑这条成片（保持其余不变，只改你写的那处）";
+										bc.addEventListener("click", (ev) => { ev.stopPropagation(); void doOp("editAsset"); });
+										const be = el("div", "ff-btn ff-asset-op", "延");
+										be.title = "延长这条成片（接着往后生成）";
+										be.addEventListener("click", (ev) => { ev.stopPropagation(); void doOp("extendAsset"); });
+										const bar = el("div", "ff-asset-ops");
+										bar.append(bc, be);
+										td2.append(bar);
 									}
 									tr.append(td2);
 									if (spanN0 > 1) {
@@ -5393,9 +5487,9 @@ function openImageNodePicker(n, mode) {
 				}
 				const hasSections = !n.pseudo && String(n.kind || "") !== "aggregate" && Array.isArray(n.content) && n.content.length > 0;
 				/*
-				 * ⚠ 正文开头那行常常就是**节点标题自己**（文件里 `## 某角色` 之后切出来的段落
+				 * ⚠ 正文开头那行常常就是**节点标题自己**（文件里 `## 周衍` 之后切出来的段落
 				 * 是从标题那行开始的）—— 标题已经显示在上一行了，正文再写一遍就是重复。
-				 * 实测（示例2/设定/人物.md）：title=[某角色] text=[某角色\n某个机构的高级校准师…] ✗
+				 * 实测（测试2/设定/人物.md）：title=[周衍] text=[周衍\n记忆校验所的高级校准师…] ✗
 				 */
 				let rawText = n.pseudo ? String(n.text || "") : String(n.fileText || n.text || "");
 				{
@@ -5496,10 +5590,7 @@ function openImageNodePicker(n, mode) {
 						bd.textContent = "（" + n.content.length + " 条，见下游）";
 					} else if (body) {
 						bd.textContent = body;
-						/* 长正文默认折叠（短的不折，省得每格都要点一下） */
-						if (String(body).length > 120 || String(body).split(/\r?\n/).length > 4) {
-							bd.classList.add(TEXT_EXPANDED.has(String(n.key || "")) ? "expanded" : "folded");
-						}
+						/* 2026-12-02 用户：「不要有收起功能」—— 正文不再折叠，永远全显示 */
 					} else {
 						bd.className += " empty";
 						bd.textContent = n.src ? "（空 · 点我写）" : "";
@@ -5507,40 +5598,18 @@ function openImageNodePicker(n, mode) {
 					/* 画风主体没有源文件，但正文照样要能在这里改（保存走 via:look，宿主整组写回画风列） */
 					if ((n.src || String(n.via || "") === "look") && !hasSections && !n.readonly) {
 						/*
-						 * 2026-11-11 用户：「点击展开全部之后，再双击才编辑」。
-						 *   · 折叠态单击 → 展开（不编辑）
-						 *   · 展开态单击 → 收起
-						 *   · 展开态双击 → 进编辑；折叠态双击只展开
-						 *   · 空节点（没有可展开的内容）维持"点一下就能写"
+						 * 2026-12-02 用户：「不要有收起功能」。
+						 * 正文永远全显示：单击不再展开/收起 —— 空节点单击就能写，有内容的双击进编辑。
 						 */
-						const key = String(n.key || "");
-						const foldable = () => bd.classList.contains("folded") || bd.classList.contains("expanded");
-						const expand = () => {
-							bd.classList.remove("folded");
-							bd.classList.add("expanded");
-							TEXT_EXPANDED.add(key);
-						};
-						const collapse = () => {
-							bd.classList.add("folded");
-							bd.classList.remove("expanded");
-							TEXT_EXPANDED.delete(key);
-						};
-						bd.title = "单击展开 / 收起；展开后双击编辑";
-						/*
-						 * 2026-11-13 用户：「单击展开、再单击收起、展开之后双击编辑」。
-						 * 旧版为了区分单/双击加了 220ms 节流 —— 结果"再点一下收起"会被吞掉。
-						 * 现在不做节流：单击立刻切换折叠；双击时**看当前态**决定：
-						 *   · 展开态双击 → 编辑（双击的两次 click 会先收起再展开，净效果仍是展开，随后进编辑）
-						 *   · 折叠态双击 → 只展开，不编辑
-						 */
+						bd.title = "双击编辑";
 						bd.addEventListener("click", (ev) => {
 							ev.stopPropagation();
-							if (!foldable()) { startEdit(n, bd); return; }
-							if (bd.classList.contains("folded")) expand(); else collapse();
+							/* 空节点（正文框里只有"（空 · 点我写）"占位）单击就进编辑；
+							 * 有内容的单击什么都不做 —— 折叠已经没了，单击不再有"展开"这层含义。 */
+							if (bd.classList.contains("empty")) startEdit(n, bd);
 						});
 						bd.addEventListener("dblclick", (ev) => {
 							ev.stopPropagation();
-							if (bd.classList.contains("folded")) { expand(); return; }
 							startEdit(n, bd);
 						});
 					}
@@ -5553,7 +5622,12 @@ function openImageNodePicker(n, mode) {
 				/* 容器节点（人物）：本节点不装正文，跟参考资料一样不画正文框 */
 				const isContainer = !isRefNode && (!!n.noBody || String(n.template || "") === "character");
 				/* 画风主体（look-one）：没有「标题 / 正文」之分，整段文字按正常字号显示（用户 2026-11-06） */
-				const isLookNode = !isRefNode && String(n.template || "") === "look-one";
+				/*
+				 * 2026-12-02：画风·单个 变成容器（口径在子节点「口径」里）。
+				 * 有 look-text 子节点 ⇒ 当普通容器画（只有标题）；老片没子节点 ⇒ 仍按整段文字画。
+				 */
+				const hasLookText = (n.children || []).some((c) => c && String(c.template || "") === "look-text");
+				const isLookNode = !isRefNode && String(n.template || "") === "look-one" && !hasLookText;
 				if (isLookNode) { d.className += " look"; d.append(bd); }
 				else if (isRefNode || isContainer) d.append(hd);
 				else d.append(hd, bd);
@@ -5666,15 +5740,9 @@ function openImageNodePicker(n, mode) {
 					del.addEventListener("click", (ev) => { ev.stopPropagation(); structure({ type: "delete", key: n.key }); });
 					ops.append(up, down, del);
 					if (!LOCKED) d.append(ops);
-					else if (String(n.kind || "") === "root" && CARD) {
-						/* 人物卡：只在"这个人"这一层给一个 ＋，能加的只有人物需要的那三种 */
-						const opsC = el("span", "ff-node-ops");
-						const addC = el("button", "ff-op", "＋");
-						addC.title = "加一个这个人需要的节点（随身物 / 口头禅 / 表情参考 / 另一条音色…）";
-						addC.addEventListener("click", (ev) => { ev.stopPropagation(); openCardAddMenu(addC); });
-						opsC.append(addC);
-						d.append(opsC);
-					} else if (n.cardExtra && CARD) {
+					else if (n.cardExtra && CARD) {
+						/* 角色卡：**不给 ＋**（2026-12-02 用户：「角色库里面不能建其他多余的节点」）。
+						 * 只剩一个 ✕，用来清掉早先加的额外节点。 */
 						const opsC = el("span", "ff-node-ops");
 						const delC = el("button", "ff-op", "✕");
 						delC.title = "把这个节点从角色卡里删掉";
@@ -5715,9 +5783,9 @@ function openImageNodePicker(n, mode) {
 				if (MEDIA_MODELS) return MEDIA_MODELS;
 				try {
 					const j = await (await fetch("/filmflow/media?action=models", { headers: { accept: "application/json" } })).json();
-					MEDIA_MODELS = { image: j.image || {}, video: j.video || {}, credit: j.credit || "" };
+					MEDIA_MODELS = { image: j.image || {}, video: j.video || {}, audio: j.audio || {}, credit: j.credit || "" };
 				} catch {
-					MEDIA_MODELS = { image: {}, video: {}, credit: "" };
+					MEDIA_MODELS = { image: {}, video: {}, audio: {}, credit: "" };
 				}
 				return MEDIA_MODELS;
 			}
@@ -5856,6 +5924,8 @@ function openImageNodePicker(n, mode) {
 				/* 参考图（D39）：没有生成图时，预览框里就显示这张主体的参考图（用户：图就放预览框里） */
 				const refImgs = Array.isArray(n.mediaImages) ? n.mediaImages : [];
 				const refFirst = refImgs[0] || null;
+				/** 音频节点的参考音频（2026-12-02，宿主下发 mediaAudios）—— 和参考图同构 */
+				const refAuds = Array.isArray(n.mediaAudios) ? n.mediaAudios : [];
 				const refSrc = refFirst
 					? (String(refFirst.src || "").startsWith("/") ? String(refFirst.src) : "/filmflow/refs/file?root=" + encodeURIComponent(n.root || current()?.root || "") + "&p=" + encodeURIComponent(refFirst.src))
 					: "";
@@ -5886,7 +5956,23 @@ function openImageNodePicker(n, mode) {
 					v.preload = "metadata";
 					box.append(v);
 				} else if (last && type === "audio") {
-					box.append(el("div", undefined, "🔊 " + (last.bytes ? Math.round(last.bytes / 1024) + " KB" : "音频")));
+					/* 2026-12-02：音频节点跟图片节点同构 —— 预览框里直接能听，而不是只报个 KB 数 */
+					const au = el("audio", "ff-media-audio");
+					au.controls = true;
+					au.preload = "metadata";
+					au.src = src;
+					au.addEventListener("click", (ev) => ev.stopPropagation());
+					box.append(au);
+				} else if (!last && type === "audio" && refAuds.length) {
+					/* 还没生成过 → 预览框先放第一段**参考音频**，并标明它是参考（跟参考图一个待遇） */
+					const au = el("audio", "ff-media-audio");
+					au.controls = true;
+					au.preload = "metadata";
+					au.src = "/filmflow/assets?action=file&root=" + encodeURIComponent(n.root || current()?.root || "")
+						+ "&p=" + encodeURIComponent(String(refAuds[0].src || ""));
+					au.addEventListener("click", (ev) => ev.stopPropagation());
+					box.className += " hasref";
+					box.append(au, el("div", "ff-media-ref-tag", "参考音频"));
 				} else {
 					box.className = "ff-media-empty";
 					box.style.width = boxW + "px";
@@ -6014,18 +6100,49 @@ function openImageNodePicker(n, mode) {
 					/* 按钮放在预览框**下面**（不盖住图，也不跟右上角的 ↑↓✕ 抢位置） */
 					d.append(opsImg);
 				}
-				if (type === "audio" && !inGrid) {
-					/* 2026-11-15：音频节点也能"放现成的音频"（音色参考/台词样本），和图片节点放成品图同构 */
+				if (type === "audio" && !inGrid && !CARD) {
+					/*
+					 * 2026-12-02 用户：「把音频节点改成跟图片节点一样，可以上传音频，也可以生成音频，也可以参考音频。」
+					 * ⇒ 三个动作和图片节点一一对应：
+					 *   上传音频（成品，落 latest） / 生成音频（模型行那个 ↑） / 参考音频（生成时当输入，落 images[]）
+					 */
 					const opsA = el("div", "ff-media-refops");
 					const hasA = !!(last && last.src);
-					const bA = el("button", "ff-media-addimg", hasA ? "换音频文件" : "＋ 音频文件");
-					bA.title = "把一段现成的音频放进来（视频生成时当音色参考）";
-					bA.addEventListener("click", (ev) => {
-						ev.stopPropagation();
-						openImageNodePicker(n, "audio");
-					});
-					opsA.append(bA);
+					const bOut = el("button", "ff-media-addimg", hasA ? "换成品音频" : "＋ 上传音频");
+					bOut.title = "把一段**已经做好的音频**放进这个节点当成品（不上传模型、不花钱）";
+					bOut.addEventListener("click", (ev) => { ev.stopPropagation(); openImageNodePicker(n, "audio"); });
+					opsA.append(bOut);
+					const bRef = el("button", "ff-media-addimg", refAuds.length ? "＋ 再加参考音频" : "＋ 参考音频");
+					bRef.title = "生成音频的**输入**：会用这段音频的音色去念提示词（随请求发给模型）";
+					bRef.addEventListener("click", (ev) => { ev.stopPropagation(); openImageNodePicker(n, "refAudio"); });
+					opsA.append(bRef);
 					d.append(opsA);
+					/* 参考音频清单：按图片节点的"参考图"那样列出来，能单独删 */
+					if (refAuds.length) {
+						const list = el("div", "ff-media-reflist");
+						for (const it of refAuds) {
+							const row = el("div", "ff-media-refrow");
+							const au = el("audio", "ff-media-audio sm");
+							au.controls = true;
+							au.preload = "metadata";
+							au.src = "/filmflow/assets?action=file&root=" + encodeURIComponent(n.root || current()?.root || "")
+								+ "&p=" + encodeURIComponent(String(it.src || ""));
+							const del = el("button", "ff-media-addimg", "✕");
+							del.title = "从参考音频里去掉这一段";
+							del.addEventListener("click", async (ev) => {
+								ev.stopPropagation();
+								const keep = refAuds.filter((x) => String(x.src) !== String(it.src)).map((x) => String(x.src));
+								try {
+									await post("/filmflow/media", { action: "set", root: n.root || current()?.root || "", key: n.key, fields: { refAudios: keep } });
+									SIG.tree = "";
+									await load();
+								} catch (e) { errLine.textContent = "删不掉：" + String((e && e.message) || e); }
+							});
+							row.append(au, del);
+							list.append(row);
+						}
+						d.append(list);
+					}
 				}
 
 				/*
@@ -6081,7 +6198,9 @@ function openImageNodePicker(n, mode) {
 				/* 提示词：卡片主体（和参考图一样，提示词占最上面的大块） */
 				const promptBox = el("textarea", "ff-media-prompt-edit");
 				promptBox.value = String(media.prompt || "");
-				promptBox.placeholder = "描述你想生成的画面…";
+				promptBox.placeholder = type === "audio"
+					? "写台词，声音要求也写在这里（音色 / 语速 / 情绪）…"
+					: "描述你想生成的画面…";
 				promptBox.rows = inGrid ? 2 : 4;
 				let saved = promptBox.value;
 				const savePrompt = async () => {
@@ -6284,13 +6403,8 @@ function openImageNodePicker(n, mode) {
 					ta.style.height = "auto";
 					ta.style.height = Math.max(40, ta.scrollHeight + 4) + "px";
 				};
-				/*
-				 * 编辑时**全展开**（2026-11-13）：折叠态下进编辑也要能看见全文，
-				 * 于是先把 folded 摘掉、加上 expanded，记下原 class 以便保存后还原。
-				 */
+				/* 2026-12-02：不再有 folded/expanded —— 正文永远全显示，这里只记 class 备还原 */
 				const prevClass = String(box.className || "");
-				box.classList.remove("folded");
-				box.classList.add("expanded");
 				box.textContent = "";
 				box.append(ta);
 				fitH();
@@ -6318,6 +6432,8 @@ function openImageNodePicker(n, mode) {
 							root: current() && current().root,
 							src: n.src, line: n.line, whole: !!n.whole || /* 有整份原文就必须整份写回 */ !!n.fileText,
 							title: n.title, kind: n.kind, via: n.via,
+							/* 2026-12-02：口径节点按 id 认画风元素（它的标题是「口径」，按名字匹配不上） */
+							lookElementId: n.lookElementId || "",
 							/*
 							 * ⚠ 这里**不能**带 itemTitle。
 							 * 带了就会走宿主那条"按 `## 标题` 找小节"的分支 ——
@@ -6789,57 +6905,12 @@ function openImageNodePicker(n, mode) {
 				};
 
 				/*
-				 * ★ 子节点太多时**默认折叠**（2026-10-21 实测教训）。
+				 * 2026-12-02 用户：「不要有收起功能」。
 				 *
-				 * 「一段提示词一个节点」把 ⑤ 展开成 58 个之后，画布上是**一列 58 行**，
-				 * fit() 一缩，整张图变成一根 1px 宽的竖线 —— 技术上对，视觉上废 ✗
-				 * ⇒ 超过 COLLAPSE_AT 就只画一个开关节点，点开才展开。
-				 *   折叠状态按 key 记在内存里（刷新页面回到默认折叠）。
+				 * 原来子节点超过 12 个就只画一个「▶ N 个下级（点开）」开关，点开才展开、
+				 * 展开后还能「▼ 收起」。用户不要这个 —— **下级一律全画出来**，
+				 * 画布小了就自己滚/自己缩，不拿"藏起来"换版面。
 				 */
-				const expanded = EXPANDED.has(String(n.key));
-				if (kids.length > COLLAPSE_AT && !expanded) {
-					const col = el("div", "ff-kids");
-					const more = el("div", "ff-more");
-					more.textContent = "▶ " + kids.length + " 个下级（点开）";
-					more.title = "节点太多，先折叠 —— 点一下展开";
-					more.addEventListener("click", (ev) => {
-						ev.stopPropagation();
-						EXPANDED.add(String(n.key));
-						SIG.tree = "";
-						draw();
-					});
-					// ⚠️ `append()` 返回 undefined，不能链式接着 append（踩过：整块画布不渲染）
-					const row = el("div", "ff-tree");
-					row.append(more);
-					col.append(row);
-					wrap.append(col);
-					return wrap;
-				}
-				if (kids.length > COLLAPSE_AT && expanded) {
-					/*
-					 * ★ 收起开关必须跟子节点待在**同一列**（2026-11-03 修）。
-					 *
-					 * 原来它自己独占一列（节点 → kids(开关) → kids(真子节点) 三列），
-					 * drawConnectors 只走第一列 ⇒ 真子节点整列没有导线、孙节点更走不到，
-					 * 用户截图报的「某角色后面那个 性格 没有导线」就是它。
-					 * 挪进同一列之后，开关就是"第一个孩子"，父节点照常连到每个孩子。
-					 */
-					const less = el("div", "ff-more");
-					less.textContent = "▼ 收起这 " + kids.length + " 个下级";
-					const col = el("div", "ff-kids");
-					const row = el("div", "ff-tree");
-					row.append(less);
-					col.append(row);
-					appendKids(col, kids);
-					less.addEventListener("click", (ev) => {
-						ev.stopPropagation();
-						EXPANDED.delete(String(n.key));
-						SIG.tree = "";
-						draw();
-					});
-					wrap.append(col);
-					return wrap;
-				}
 				const col = el("div", "ff-kids");
 				appendKids(col, kids);
 				wrap.append(col);
@@ -6876,30 +6947,71 @@ function openImageNodePicker(n, mode) {
 			 * 左缘 = 总节点左缘 - 表格宽 - 28，顶 = 总节点顶（与标题行对齐）。
 			 * @returns {{table: Element, root: Element}|null}
 			 */
-			function pinTable(world) {
-				const tblNode = world.querySelector(".ff-node.tbl");
-				const tree = world.querySelector(":scope > .ff-tree");
-				const rootNode = tree ? tree.querySelector(":scope > .ff-node") : null;
-				if (!tblNode || !rootNode) return null;
+			function placeRight(world) {
+				const top = world.querySelector(":scope > .ff-tree");
+				if (!top) return null;
 				const s = VIEW.s || 1;
-				/* 先转成绝对定位（宽度会变），再按"屏幕差值"挪 —— 不依赖 offsetParent 是哪层 */
-				if (tblNode.style.position !== "absolute") {
-					tblNode.style.position = "absolute";
-					tblNode.style.zIndex = "2";
-					tblNode.style.left = "0px";
-					tblNode.style.top = "0px";
+				const wr = world.getBoundingClientRect();
+				const box = (elx) => {
+					const r = elx.getBoundingClientRect();
+					return { l: (r.left - wr.left) / s, r: (r.right - wr.left) / s, t: (r.top - wr.top) / s, b: (r.bottom - wr.top) / s, w: r.width / s, h: r.height / s };
+				};
+				/*
+				 * ★ 2026-12-02 第一次跑出来的坑：`.ff-world > .ff-tree` 是块级、会随 world 变宽，
+				 * 用 top 的盒子算"内容右缘"会和 world 宽度互相追（每次重画世界宽 +855px，
+				 * 最后 23766px、缩放 0.2）。⇒ 只认树里**真正的内容**：root 节点 + 子列。
+				 */
+				const tb = (() => {
+					const parts = [...top.children].map(box).filter((p) => p.w > 0 || p.h > 0);
+					if (!parts.length) return box(top);
+					const l = Math.min(...parts.map((p) => p.l));
+					const r = Math.max(...parts.map((p) => p.r));
+					const t2 = Math.min(...parts.map((p) => p.t));
+					const b2 = Math.max(...parts.map((p) => p.b));
+					return { l, r, t: t2, b: b2, w: r - l, h: b2 - t2 };
+				})();
+				const GAP_T = 130;
+				const GAP_E = 90;
+				const out = { table: null, edit: null };
+				const tbl = world.querySelector(".ff-node.tbl");
+				if (tbl) {
+					if (tbl.style.position !== "absolute") {
+						tbl.style.position = "absolute";
+						tbl.style.zIndex = "2";
+						tbl.style.left = "0px";
+						tbl.style.top = "0px";
+					}
+					const cur = box(tbl);
+					const wantL = tb.r + GAP_T;
+					const wantT = Math.max(tb.t, tb.t + (tb.h - cur.h) / 2);
+					tbl.style.left = (parseFloat(tbl.style.left || "0") + (wantL - cur.l)).toFixed(1) + "px";
+					tbl.style.top = (parseFloat(tbl.style.top || "0") + (wantT - cur.t)).toFixed(1) + "px";
+					out.table = box(tbl);
 				}
-				const rr = rootNode.getBoundingClientRect();
-				let b = tblNode.getBoundingClientRect();
-				/* ① 横向：右缘距总节点左缘 28px */
-				let curLeft = parseFloat(tblNode.style.left) || 0;
-				const wantRight = rr.left - 28;
-				tblNode.style.left = (curLeft + (wantRight - b.right) / s).toFixed(1) + "px";
-				/* ② 纵向：顶对齐总节点标题行 */
-				b = tblNode.getBoundingClientRect();
-				let curTop = parseFloat(tblNode.style.top) || 0;
-				tblNode.style.top = (curTop + (rr.top - b.top) / s).toFixed(1) + "px";
-				return { table: tblNode, root: rootNode };
+				const edit = world.querySelector(".ff-node.edit");
+				if (edit) {
+					const wrap = edit.closest(".ff-tree") || edit;
+					if (wrap.style.position !== "absolute") {
+						wrap.style.position = "absolute";
+						wrap.style.zIndex = "1";
+						wrap.style.left = "0px";
+						wrap.style.top = "0px";
+					}
+					edit.dataset.farRight = "1";
+					const cur = box(wrap);
+					const base = out.table || tb;
+					const wantL = base.r + GAP_E;
+					const midT = out.table ? out.table.t + out.table.h / 2 : tb.t + tb.h / 2;
+					const wantT = Math.max(tb.t, midT - cur.h / 2);
+					wrap.style.left = (parseFloat(wrap.style.left || "0") + (wantL - cur.l)).toFixed(1) + "px";
+					wrap.style.top = (parseFloat(wrap.style.top || "0") + (wantT - cur.t)).toFixed(1) + "px";
+					out.edit = box(wrap);
+				}
+				const maxR = Math.max(tb.r, out.table ? out.table.r : 0, out.edit ? out.edit.r : 0);
+				const maxB = Math.max(tb.b, out.table ? out.table.b : 0, out.edit ? out.edit.b : 0);
+				world.style.width = Math.ceil(maxR + 40) + "px";
+				world.style.height = Math.ceil(maxB + 40) + "px";
+				return out;
 			}
 
 			function drawConnectors(world) {
@@ -6937,7 +7049,6 @@ function openImageNodePicker(n, mode) {
 				 * 由一根导线连接，无论其在画布上的建立时间」；画布**不许手动拖动**，全靠布局算）。
 				 * 挂在 drawConnectors 开头：每次重画布局都重新算，与建立顺序无关。
 				 */
-				const pinned = pinTable(world);
 
 				/*
 				 * 导线 = 一棵**完整的树**，节点坐在线上（用户 2026-10-23 定的最终形态）：
@@ -6949,7 +7060,23 @@ function openImageNodePicker(n, mode) {
 				 */
 				const GAP = 10;
 				const RAD = 6;                     // 括号转角半径（参考图那种圆角）
-				const d = [];
+				const arcs = [];
+				const addArc = (seg, fromKey, toKey) => {
+					const p = document.createElementNS(NS, "path");
+					p.setAttribute("d", seg);
+					p.setAttribute("class", "ff-arc");
+					p.style.stroke = "var(--ff-line)";
+					p.setAttribute("stroke-width", "1.2");
+					p.setAttribute("stroke-opacity", "0.85");
+					p.setAttribute("fill", "none");
+					p.setAttribute("stroke-linecap", "round");
+					p.setAttribute("stroke-linejoin", "round");
+					p.setAttribute("vector-effect", "non-scaling-stroke");
+					if (fromKey) p.dataset.from = String(fromKey);
+					if (toKey) p.dataset.to = String(toKey);
+					arcs.push(p);
+					return p;
+				};
 
 				/*
 				 * ★ 2026-10-30 按用户参考图重画（思维导图标准形态）：
@@ -6966,7 +7093,15 @@ function openImageNodePicker(n, mode) {
 				 * 2px 处收住**，不进节点；「尽头竖线不要多最后一条横线」→ 竖线正好止于
 				 * 最后一个孩子的中心，用圆角收口。
 				 */
-				const walk = (tree, inX) => {
+				/* 统一弧线：水平进出的三次贝塞尔（2026-12-02 全部导线一种款式） */
+				const arcPath = (x1, y1, x2, y2) => {
+					const dx = Math.max(26, Math.abs(x2 - x1) * 0.45);
+					return "M " + x1.toFixed(1) + " " + y1.toFixed(1)
+						+ " C " + (x1 + dx).toFixed(1) + " " + y1.toFixed(1)
+						+ " " + (x2 - dx).toFixed(1) + " " + y2.toFixed(1)
+						+ " " + x2.toFixed(1) + " " + y2.toFixed(1);
+				};
+				const walk = (tree) => {
 					const node = tree.querySelector(":scope > .ff-node");
 					if (!node) return;
 					const nr = rel(node);
@@ -6983,7 +7118,7 @@ function openImageNodePicker(n, mode) {
 					/*
 					 * ★ 一棵树的直接子列可能**不止一个**（历史上「收起开关」自己占一列，真子节点在下一列）。
 					 * 只认第一列 ⇒ 真子节点整列连不上导线，它们的孙节点也跟着一根线都没有
-					 * （2026-11-03 实测：某角色 → 性格 那根线完全没有，用户截图报的就是这个）。
+					 * （2026-11-03 实测：唐老板 → 性格 那根线完全没有，用户截图报的就是这个）。
 					 * ⇒ 把所有直接子列都收进来，一个孩子都不落。
 					 */
 					const childTrees = [...tree.querySelectorAll(":scope > .ff-kids")]
@@ -6993,7 +7128,13 @@ function openImageNodePicker(n, mode) {
 						 * 它**不再是树里的孩子**，否则会在树的括号上多画一条、和表格→总节点那根导线重复
 						 * （用户 2026-11-05 截图："为什么有两条线"）。
 						 */
-						.filter((c) => !(c.matches && c.matches(".ff-node.tbl")) && !(c.querySelector && c.querySelector(":scope > .ff-node.tbl")));
+						.filter((c) => !(c.matches && c.matches(".ff-node.tbl")) && !(c.querySelector && c.querySelector(":scope > .ff-node.tbl")))
+						/*
+						 * 2026-12-02 用户：「把最左边的大标题直连分镜脚本的线去掉」。
+						 * 那根线其实是 root → **剪辑节点**（剪辑节点被绝对定位到最右边，和分镜脚本挨着，
+						 * 远看就像连到表格上）。剪辑节点不参与结构连线（用户：先不要连线）。
+						 */
+						.filter((c) => !(c.matches && c.matches(".ff-node.edit")) && !(c.querySelector && c.querySelector(":scope > .ff-node.edit")));
 					if (!childTrees.length) return;
 					const bx = nr.r + GAP;             // 竖线（括号主轴）的 x
 					/*
@@ -7006,139 +7147,34 @@ function openImageNodePicker(n, mode) {
 					 * **一条 path 首尾贯通，物理上不可能断**；多个孩子的竖线段重叠成一根括号。
 					 * 父节点由 CSS 居中于子列 ⇒ 有的孩子在它上方、有的在下方，括号自然上下均匀。
 					 */
-					const R = RAD;
+					/* 2026-12-02：结构线也统一成弧线 —— 父右缘中心 → 子左缘中心 */
 					for (const ct of childTrees) {
 						const cn = ct.querySelector(":scope > .ff-node") || ct;
-						/* 孩子也从**整块节点中心**接（同样的口径） */
 						const ctr = rel(cn);
-						const ccy = (ctr.t + ctr.b) / 2;
-						const cl = rel(cn).l - 2;
-						const sgn = ccy >= cy ? 1 : -1;
-						const near = Math.abs(ccy - cy) <= R * 2.2;
-						if (near) {
-							/* 高低差太小：直角走，别画畸形圆角 */
-							d.push("M " + nr.r.toFixed(1) + " " + cy.toFixed(1)
-								+ " H " + bx.toFixed(1) + " V " + ccy.toFixed(1) + " H " + cl.toFixed(1));
-						} else {
-							d.push("M " + nr.r.toFixed(1) + " " + cy.toFixed(1)
-								+ " H " + (bx - R).toFixed(1)
-								+ " Q " + bx.toFixed(1) + " " + cy.toFixed(1) + " " + bx.toFixed(1) + " " + (cy + sgn * R).toFixed(1)
-								+ " V " + (ccy - sgn * R).toFixed(1)
-								+ " Q " + bx.toFixed(1) + " " + ccy.toFixed(1) + " " + (bx + R).toFixed(1) + " " + ccy.toFixed(1)
-								+ " H " + cl.toFixed(1));
-						}
+						addArc(arcPath(nr.r + 2, cy, ctr.l - 2, (ctr.t + ctr.b) / 2), node.dataset.ffkey || "", cn.dataset.ffkey || "");
 					}
-					for (const ct of childTrees) walk(ct, bx);
+					for (const ct of childTrees) walk(ct);
 				};
 
 				const top = world.querySelector(":scope > .ff-tree");
 				if (top) {
 					const rootNode = top.querySelector(":scope > .ff-node");
-					if (rootNode) walk(top, rel(rootNode).l);
+					if (rootNode) walk(top);
+				/* 表格已由 placeRight 摆到最右，它自己的子节点（音频/视频提示词）要单独走一遍 */
+				try {
+					const tblEl = world.querySelector(".ff-node.tbl");
+					const tblTree = tblEl && tblEl.closest(".ff-tree");
+					if (tblTree) walk(tblTree);
+				} catch { /* 忽略 */ }
 				}
-				/* 表格 → 总节点的**导线**（实线，短横；表格已由 pinTable 摆到左边） */
-				if (pinned) {
-					const a = rel(pinned.table);
-					const r2 = rel(pinned.root);
-					const tx = a.r + 2;
-					const ty = (a.t + a.b) / 2;
-					const rx = r2.l - 2;
-					const ry = r2.t + 14;
-					const mid = Math.max(tx + 12, rx - 12);
-					d.push("M " + tx.toFixed(1) + " " + ty.toFixed(1)
-						+ " H " + mid.toFixed(1)
-						+ " V " + ry.toFixed(1)
-						+ " H " + rx.toFixed(1));
-				}
-
-				if (!d.length) { try { drawDeps(world); } catch { /* 画失败不影响画布 */ } return; }
-				const path = document.createElementNS(NS, "path");
-				path.setAttribute("d", d.join(" "));
-				path.setAttribute("fill", "none");
-				path.style.stroke = "var(--ff-line)";
-				path.setAttribute("stroke-width", "1.5");
-				path.setAttribute("stroke-linecap", "round");
-				path.setAttribute("stroke-linejoin", "round");
-				path.setAttribute("vector-effect", "non-scaling-stroke");
-				svg.append(path);
+				
+				if (!arcs.length) { try { drawLinks(world); } catch { /* 画失败不影响画布 */ } return; }
+				for (const p of arcs) svg.append(p);
 				world.insertBefore(svg, world.firstChild);
 				/* 连接线（D39）跟着同一份布局重画：常显、虚线、不进表格 */
 				try { drawLinks(world); } catch { /* 画失败不影响画布 */ }
-				/* 依赖线（2026-11-10）：图片节点 ← 画风 这类 dependsOn，画在右侧空档 */
-				try { drawDeps(world); } catch { /* 画失败不影响画布 */ }
 			}
 
-			/**
-			 * 依赖线（2026-11-10 用户：「没看到连线」）。
-			 *
-			 * 节点上写了 `dependsOn`（图片节点 ← 画风、生成节点 ← 提示词…）就在右侧空档画一条虚线：
-			 * 从自己的右边出来、到对方的右边回去。常显、虚线、不参与布局（和 D39 的连接线一个路子）。
-			 */
-			function drawDeps(world) {
-				const NS = "http://www.w3.org/2000/svg";
-				const old = world.querySelector("svg.ff-deps");
-				if (old) old.remove();
-				const nodes = Array.from(world.querySelectorAll(".ff-node[data-ffkey]"));
-				if (!nodes.length) return;
-				const byKey = new Map();
-				for (const elx of nodes) { const k = elx.dataset.ffkey; if (k && !byKey.has(k)) byKey.set(k, elx); }
-				const W = world.scrollWidth;
-				const H = world.scrollHeight;
-				if (!W || !H) return;
-				const wr = world.getBoundingClientRect();
-				const s = VIEW.s || 1;
-				const rel = (elx) => {
-					const r = elx.getBoundingClientRect();
-					return { l: (r.left - wr.left) / s, r: (r.right - wr.left) / s, t: (r.top - wr.top) / s, b: (r.bottom - wr.top) / s };
-				};
-				const rects = new Map();
-				let maxRight = 0;
-				/*
-				 * 量**标题行**，不要量整个 .ff-node：节点在 DOM 里是嵌套的（父节点的框包着子节点），
-				 * 量整个框会把子节点的高度算进去，线就从莫名其妙的位置出发（实测过）。
-				 */
-				const boxOf = (elx) => (elx.querySelector(":scope > .ff-node-hd") || elx);
-				for (const elx of nodes) { const r = rel(boxOf(elx)); rects.set(elx, r); if (r.r > maxRight) maxRight = r.r; }
-				const gx = Math.min(W - 6, maxRight + 18);
-				const segs = [];
-				for (const elx of nodes) {
-					let deps = [];
-					try { deps = JSON.parse(elx.dataset.ffdeps || "[]"); } catch { deps = []; }
-					for (const k of deps) {
-						const t = byKey.get(String(k));
-						if (!t || t === elx) continue;
-						/* 只画「引用画风」这一种（2026-11-10 用户要的就是它）；
-						   父子那种 dependsOn 已经有树形括号了，再画一遍只是噪声 */
-						if (!/^look/.test(String(t.dataset.fftpl || ""))) continue;
-						const a = rects.get(elx);
-						const b = rects.get(t);
-						const ay = (a.t + a.b) / 2;
-						const by = (b.t + b.b) / 2;
-						segs.push("M " + a.r.toFixed(1) + " " + ay.toFixed(1)
-							+ " H " + gx.toFixed(1)
-							+ " V " + by.toFixed(1)
-							+ " H " + b.r.toFixed(1));
-					}
-				}
-				if (!segs.length) return;
-				const svg = document.createElementNS(NS, "svg");
-				svg.setAttribute("class", "ff-deps");
-				svg.setAttribute("width", String(W));
-				svg.setAttribute("height", String(H));
-				svg.setAttribute("viewBox", "0 0 " + W + " " + H);
-				svg.setAttribute("aria-hidden", "true");
-				const path = document.createElementNS(NS, "path");
-				path.setAttribute("d", segs.join(" "));
-				path.setAttribute("fill", "none");
-				path.style.stroke = "var(--ff-line)";
-				path.setAttribute("stroke-width", "1.2");
-				path.setAttribute("stroke-dasharray", "4 4");
-				path.setAttribute("opacity", "0.55");
-				path.setAttribute("stroke-linecap", "round");
-				path.setAttribute("vector-effect", "non-scaling-stroke");
-				svg.append(path);
-				world.insertBefore(svg, world.firstChild);
-			}
 
 			/**
 			 * 连接线（D39）：图片节点 → 表格里每个引用它的生成单元。
@@ -7185,16 +7221,16 @@ function openImageNodePicker(n, mode) {
 				 * 表格钉在总节点左边，右侧才是画面主体所在的地方，从右边进不用绕一大圈；
 				 * 仍然不进表格内部，只是贴着右缘、与那一行同高。
 				 */
-				const endX = tblBox.r + 2;
+				const endX = tblBox.l - 2;
 				let drawn = 0;
 				for (const t of tables) {
 					for (const link of t.linkNodes || []) {
-						const startKey = String(link.subjectKey || link.nodeKey || "");
-						const nodeEl0 = world.querySelector('[data-node-key="' + startKey.replace(/"/g, '\\"') + '"]') || world.querySelector('[data-node-key="' + String(link.nodeKey || "").replace(/"/g, '\\"') + '"]');
+						const startKey = String(link.nodeKey || link.subjectKey || "");
+						const nodeEl0 = world.querySelector('[data-ffkey="' + startKey.replace(/"/g, '\\"') + '"]') || world.querySelector('[data-ffkey="' + String(link.nodeKey || "").replace(/"/g, '\\"') + '"]');
 						if (!nodeEl0) continue;
-						/* 连接线起点 = **主体节点左缘**垂直中心（用户 2026-11-05：统一从主体节点向左出发） */
+						/* 连接线起点 = **图片节点右缘**垂直中心（2026-12-02 用户：分镜只需要参考图和参考音频） */
 						const a = rel(nodeEl0.getBoundingClientRect());
-						const ax = a.l - 2;
+						const ax = a.r + 2;
 						const ay0 = (a.t + a.b) / 2;
 						const spread = Math.max(0, (a.b - a.t) / 2 - 14);
 						let kLine = 0;
@@ -7232,6 +7268,7 @@ function openImageNodePicker(n, mode) {
 								+ " " + endX.toFixed(1) + "," + by.toFixed(1));
 							path.setAttribute("class", "ff-link-line");
 							path.dataset.element = String(link.elementId || "");
+							path.dataset.node = String(startKey);
 							if (String(link.kind || "") === "voice") path.dataset.kind = "voice";
 							path.dataset.unit = String(unitId);
 							svg.append(path);
@@ -7381,11 +7418,21 @@ function openImageNodePicker(n, mode) {
 						SIG.tree = "";
 					}
 					top.append(col);
-					/* 剪辑节点（2026-11-30）：画布上的一个节点，不是新页面 */
-					try { col.prepend(mountEditNode(p.root)); } catch (e) { ccDiag("[剪辑] 节点挂载失败：" + String((e && e.message) || e)); }
+					/*
+					 * 剪辑节点（2026-11-30）：画布上的一个节点，不是新页面。
+					 * ⚠ 角色卡不挂它（2026-12-02）：卡没有时间轴，挂上去只会报
+					 * 「读时间轴失败：这不是一部已发现片：card:…」，还会盖住整张卡。
+					 */
+					if (!CARD) {
+						try { col.prepend(mountEditNode(p.root)); } catch (e) { ccDiag("[剪辑] 节点挂载失败：" + String((e && e.message) || e)); }
+					}
+					const needFit = !CARD && String(p.root || '') !== FIT_ROOT;
+					if (needFit) FIT_ROOT = String(p.root || '');
 					world.append(top);
+					placeRight(world);
 					layoutBraces(world);
 					applyView();
+					if (needFit) { try { fit(); } catch { /* 量不出来就算了 */ } }
 					/*
 					 * ★ 兜底重画（2026-10-30 用户报「节点/线段飘在空中」）。
 					 *
@@ -7394,7 +7441,15 @@ function openImageNodePicker(n, mode) {
 					 * 内容还没铺开、字体还没加载、或窗口刚从隐藏变可见的中间态。
 					 * ⇒ 画完再补三次：下一帧、字体就绪、刚切回画布的那一下。
 					 */
-					const again = () => { try { drawConnectors(world); } catch { /* 画失败不影响别处 */ } };
+					const again = () => { try { placeRight(world); drawConnectors(world); if (needFit) fit(); } catch { /* 画失败不影响别处 */ } };
+					/*
+					 * 剪辑节点自己的宽度由 fitNodeWidth 在 400/1200/2500ms 才定下来（它要量可视区），
+					 * 那之后 world 的宽高和"表格右缘 + 间距"都可能变 ⇒ 2.7s 时重摆一次。
+					 */
+					try {
+						clearTimeout(window.__ffReplace);
+						window.__ffReplace = setTimeout(() => { try { placeRight(world); drawConnectors(world); if (needFit) fit(); } catch { /* 忽略 */ } }, 2700);
+					} catch { /* 忽略 */ }
 					requestAnimationFrame(again);
 					requestAnimationFrame(() => requestAnimationFrame(again));
 					try { if (document.fonts && document.fonts.ready) document.fonts.ready.then(again); } catch { /* 忽略 */ }
@@ -8719,7 +8774,7 @@ function openImageNodePicker(n, mode) {
 						setMsg("已移到回收站：" + ((r && r.movedTo) || name));
 						/*
 						 * ★ 2026-11-09：连「上次在看的会话」一起清掉。
-						 *   不清的后果（用户实测）：删掉「示例4」再建一个同名「示例4」，
+						 *   不清的后果（用户实测）：删掉「测试4」再建一个同名「测试4」，
 						 *   路径相同 ⇒ localStorage 键 `ff.sess.<root>` 相同 ⇒
 						 *   新片一进去就把旧片的会话绑过来认领（trace 有据）。
 						 */
@@ -8729,7 +8784,7 @@ function openImageNodePicker(n, mode) {
 						 *
 						 * `remote.workspace.delete({workspaceId})` 的语义是"只撤登记，
 						 * 不删会话、不删文件"，所以历史还在（只是不再挂在这个路径下）。
-						 * 不撤的后果（用户实测）：删掉「示例4」又建一个同名「示例4」，
+						 * 不撤的后果（用户实测）：删掉「测试4」又建一个同名「测试4」，
 						 * 工作区还是同一条记录、里面还是旧片那几条会话 ——
 						 * 新片的会话历史里就"有上一个删掉的项目的会话"。
 						 *
@@ -9011,7 +9066,7 @@ function openImageNodePicker(n, mode) {
 				 *   这部片**从没绑过会话**（新片，或者刚把同名片子删了又建）。
 				 *   `last` 是按**路径**记在 localStorage 的（`ff.sess.<root>`）——
 				 *   路径一样就还是那条旧 id ⇒ 以前会把上一个项目的会话当成自己的绑过来认领
-				 *   （trace 实测：删 示例4 → 新建 示例4 → `[会话绑定] 示例4 -> 980b9f9f…`）。
+				 *   （trace 实测：删 测试4 → 新建 测试4 → `[会话绑定] 测试4 -> 980b9f9f…`）。
 				 *   ⇒ 没绑过就一条都不继承，往下走 openWorkspace 开一条新的空会话。
 				 */
 				diag("这部片还没有会话绑定（新片 / 删了重建）：不继承任何已存在的会话");
@@ -9025,7 +9080,7 @@ function openImageNodePicker(n, mode) {
 			 *   ② **真的没有**：目录已经 ready 了还认不出（文件坏了 / 不在工作区里）。
 			 *      这时才该往下走「新建一条空会话」，宁可空白，不许把上一个项目的会话留在右栏。
 			 *
-			 *   现场：切到示例5，右栏却停在空白片/空白片 的会话上 —— 原来这里**没接住**异常，
+			 *   现场：切到测试5，右栏却停在空白3/空白4 的会话上 —— 原来这里**没接住**异常，
 			 *   整个 bindSession 直接 reject ⇒ 右栏保持上一个项目的对话不动 ✗
 			 */
 			const listReady = () => {
@@ -9034,6 +9089,44 @@ function openImageNodePicker(n, mode) {
 					return !!(s && s.phase === "ready");
 				} catch { return false; }
 			};
+
+			/*
+			 * 把会话标题改成**这部片的名字**（2026-12-02 用户：「Greeting 改成项目的名字」）。
+			 *
+			 * 左边对话顶上显示的是**会话标题**，原来是 DSH 按第一条消息自动起的
+			 * （所以会出现毫无意义的「Greeting」）。片场里一个项目 / 一张角色卡就一条会话，
+			 * 标题写片名 / 角色名最有用 —— 一眼就知道右边画布是哪部片。
+			 *
+			 * 官方接口：`sessions.manager.rename(sessionId, title)`。
+			 * ⚠ 不是 `api.sessions.rename` —— `sessions` 上只有 `manager` / `list` / `create` 等，
+			 *   改名这个方法在 **manager** 上（实测 2026-12-02：直接调 sessions.rename 是 undefined，
+			 *   所以第一版改标题"成功但没生效"，页面还挂着 Greeting）。
+			 */
+			const renameTo = async (id, title) => {
+				const t = String(title || "").trim();
+				if (!id || !t) return;
+				try {
+					const mgr = api.sessions && api.sessions.manager;
+					if (!mgr || typeof mgr.rename !== "function") { diag("改会话标题：sessions.manager.rename 不可用"); return; }
+					const r = await mgr.rename(id, t);
+					if (r && r.ok === false) diag("改会话标题失败：" + JSON.stringify((r && r.error) || {}).slice(0, 140));
+					else diag("会话标题改成「" + t + "」：" + id);
+				} catch (e) { diag("改会话标题抛：" + String((e && e.message) || e)); }
+			};
+			/** 这部片叫什么（卡模式 = 角色名）。 */
+			const titleOf = async () => {
+				if (p && p.title) return String(p.title);
+				const rootNow = String((p && p.root) || "");
+				if (!rootNow || rootNow.startsWith("card:")) return "";
+				try {
+					const st = await (await fetch("/filmflow/state?light=1", { headers: { accept: "application/json" } })).json();
+					const hit = (st.projects || []).find((x) => String(x.root).toLowerCase() === rootNow.toLowerCase());
+					if (hit && hit.title) return String(hit.title);
+				} catch { /* 读不到就用目录名 */ }
+				return rootNow.split(/[\\/]/).filter(Boolean).pop() || "";
+			};
+			const wantedTitle = await titleOf();
+
 			const waitReady = async (ms) => {
 				const t0 = Date.now();
 				while (Date.now() - t0 < ms) {
@@ -9078,6 +9171,7 @@ function openImageNodePicker(n, mode) {
 				if (id !== bound) {
 					await post("/filmflow/session", { root: p.root, sessionId: id }).catch(() => { /* 记不上下次还会优先 localStorage */ });
 				}
+				await renameTo(id, wantedTitle);
 				return;
 			}
 
@@ -9095,6 +9189,7 @@ function openImageNodePicker(n, mode) {
 					await Promise.resolve(api.uiWorkspace.openSession(sid));
 					diag("回落到工作区已有的会话：" + sid + "（共 " + ids0.length + " 条）");
 					await post("/filmflow/session", { root: p.root, sessionId: sid }).catch(() => { /* 忽略 */ });
+					await renameTo(sid, wantedTitle);
 					return;
 				} catch (e) {
 					/* 同上：这条也打不开就当没有，继续往下新建 —— 不许把上一个项目的会话留在右栏 */
@@ -9135,6 +9230,7 @@ function openImageNodePicker(n, mode) {
 				const okFresh = await waitMain(freshId, 2500);
 				try { localStorage.setItem(lastKey, freshId); } catch { /* 忽略 */ }
 				await post("/filmflow/session", { root: p.root, sessionId: freshId }).catch(() => { /* 忽略 */ });
+				await renameTo(freshId, wantedTitle);
 				diag("新片首绑（sessions.create）：" + freshId + " 已切过去=" + String(okFresh));
 				return;
 			}
@@ -9145,6 +9241,7 @@ function openImageNodePicker(n, mode) {
 			if (sessionId && sessionId !== bound) {
 				await post("/filmflow/session", { root: p.root, sessionId }).catch(() => { /* 记不上只是下次再建 */ });
 			}
+			await renameTo(sessionId, wantedTitle);
 		}
 
 		// ── 浮层 1：项目菜单（第一个页面，盖满内容区）────────────────────────
@@ -9508,7 +9605,7 @@ function openImageNodePicker(n, mode) {
 					.catch((e) => setErr(String((e && e.message) || e)));
 			};
 			const setRoleOf = async (it) => {
-				const nm = await askText("素材角色 · 角色名", "例如：某角色 / 警察（留空=移出角色库）", String((it.role && it.role.name) || ""));
+				const nm = await askText("素材角色 · 角色名", "例如：唐老板 / 警察（留空=移出角色库）", String((it.role && it.role.name) || ""));
 				if (nm === null) return;
 				post("/filmflow/assets", { action: "role", root: ROOTOF(it), id: it.id, name: nm })
 					.then(reload)
@@ -10229,8 +10326,8 @@ function openImageNodePicker(n, mode) {
 				/*
 				 * ★★ 2026-11-03：**认哪部片，以宿主为准**（画布也是按 `state.current` 画的）。
 				 *
-				 * 现场（trace 10:19:27 → 10:19:28）：宿主把工具绑在 空白片、画布画的是 空白片，
-				 * 右侧会话却被绑到 `session-bb0c7e2d`（空白片 的），因为
+				 * 现场（trace 10:19:27 → 10:19:28）：宿主把工具绑在 空白3、画布画的是 空白3，
+				 * 右侧会话却被绑到 `session-bb0c7e2d`（空白4 的），因为
 				 * `localStorage["filmflow.entered"]` 是旧的。
 				 *
 				 * 后果不只是"历史不对"：**DSH 的停止键停的是界面上那条会话**。

@@ -228,6 +228,25 @@ function inlineImageUrl(root, rel) {
  * @param rel 片目录内的相对路径
  * @returns {string} data URL；文件不存在/太大时抛错（错误信息要说清怎么修）
  */
+/**
+ * 参考视频 / 编辑源视频 → data URL（2026-12-02）。
+ * 和图片/音频一样必须内联：方舟在公网侧取不到 127.0.0.1。
+ * 官方限制：单文件 ≤200MB，但请求体 ≤64MB ⇒ 这里按 base64 膨胀 4/3 反算，卡 40MB。
+ */
+function inlineVideoUrl(root, rel) {
+  const clean = String(rel || '').replace(/\\/g, '/').replace(/^\.\//, '');
+  if (!clean || clean.includes('..')) throw new Error('参考视频路径不合法：' + rel);
+  const abs = join(root, ...clean.split('/'));
+  if (!existsSync(abs)) throw new Error('参考视频不见了：' + clean + '（重新选一次）');
+  const st = statSync(abs);
+  if (st.size > 40 * 1024 * 1024) {
+    throw new Error('参考视频太大（' + (st.size / 1048576).toFixed(1) + 'MB，内联上限 40MB）：' + clean + '，先压小或换一条');
+  }
+  const VT = { '.mp4': 'video/mp4', '.mov': 'video/quicktime', '.webm': 'video/webm' };
+  const mime = VT[extname(abs).toLowerCase()] || 'video/mp4';
+  return 'data:' + mime + ';base64,' + readFileSync(abs).toString('base64');
+}
+
 function inlineAudioUrl(root, rel) {
   const clean = String(rel || '').replace(/\\/g, '/').replace(/^\.\//, '');
   if (!clean || clean.includes('..')) throw new Error('参考音频路径不合法：' + rel);
@@ -243,6 +262,32 @@ function inlineAudioUrl(root, rel) {
   };
   const mime = AUDIO_MIME[extname(abs).toLowerCase()] || 'audio/mpeg';
   return 'data:' + mime + ';base64,' + readFileSync(abs).toString('base64');
+}
+
+/**
+ * Seed Audio 1.5 的参考音频（2026-12-02 实测）。
+ *
+ * 方舟这条线对 data URL 的子类型**只认 wav / mp3**，而且 mp3 必须写成 `audio/mp3`：
+ *   `data:audio/mpeg;…` → 400 InvalidParameter.UnsupportedAudioFormat
+ * 所以这里单独一个转换函数，别和上面那条（给视频用的）混。
+ * @param root 片子根
+ * @param rel 相对路径
+ * @returns data URL
+ */
+function inlineAudioRef15(root, rel) {
+  const clean = String(rel || '').replace(/\\/g, '/').replace(/^\.\//, '');
+  if (!clean || clean.includes('..')) throw new Error('参考音频路径不合法：' + rel);
+  const ext = extname(clean).toLowerCase();
+  if (ext !== '.mp3' && ext !== '.wav') {
+    throw new Error('参考音频只收 mp3 / wav（方舟限制），这段是 ' + (ext || '无扩展名') + '：' + clean);
+  }
+  const abs = join(root, ...clean.split('/'));
+  if (!existsSync(abs)) throw new Error('参考音频不见了：' + clean + '（重新放一次）');
+  const st = statSync(abs);
+  if (st.size > 20 * 1024 * 1024) {
+    throw new Error('参考音频太大（' + (st.size / 1048576).toFixed(1) + 'MB，上限 20MB）：' + clean + '，先压小再放');
+  }
+  return 'data:' + (ext === '.wav' ? 'audio/wav' : 'audio/mp3') + ';base64,' + readFileSync(abs).toString('base64');
 }
 
   /**
@@ -282,11 +327,31 @@ function inlineAudioUrl(root, rel) {
        * 与图/视频不同：同步返回 base64（或 2 小时有效的 url），没有任务轮询。
        */
       if (type === 'audio') {
+        /* 音频线（2026-12-02 用户定：**只上架** Seed Audio 1.5，其余实现留着不暴露）：
+         *   seed-audio-1.5 → 方舟（ARK_API_KEY，ark-…），端点 /contents/generations，产物 wav
+         *   seed-audio-1.0 / seed-tts-3.0 → 豆包语音（SPEECH_API_KEY，UUID），产物 mp3（菜单里不再出现）
+         * 混用会 401/45000030 —— 别图省事统一成一把。 */
+        const isArkAudio = !!ark.AUDIO15_MODELS[String(media.model || '')];
         const speechKey = readSpeechKey() || arkKey;
-        if (!speechKey) throw new Error('还没配置豆包语音 API Key（凭据文件里要有 SPEECH_API_KEY）');
-        const fmt = 'mp3';
+        const useKey = isArkAudio ? arkKey : speechKey;
+        if (!useKey) throw new Error(isArkAudio ? '还没配置火山方舟 API Key（ARK_API_KEY）' : '还没配置豆包语音 API Key（凭据文件里要有 SPEECH_API_KEY）');
+        const fmt = isArkAudio ? 'wav' : 'mp3';
+        /*
+         * 参考音频（2026-12-02）：音频节点和图片节点同构 —— 节点里那几段"参考音频"
+         * 就是这次生成的输入，按 data URL 内联进 content（role=reference_audio）。
+         * 只有方舟那条线支持；豆包语音的 1.0 没有这个参数，带了会被它忽略/报错，所以不外传。
+         */
+        const refPaths = (Array.isArray(media.refAudios) ? media.refAudios : []).map(String).filter(Boolean).slice(0, 3);
+        let audioRefs = [];
+        if (isArkAudio && refPaths.length) {
+          audioRefs = refPaths.map((p) => inlineAudioRef15(root, p));
+          trace('[媒体] 音频参考 ' + audioRefs.length + ' 段随任务提交（' + node.title + '）');
+        }
         job.progress = '生成中…';
-        const r = await ark.generateAudio({ ak: speechKey, model: media.model, prompt, format: fmt });
+        /* ⚠ 别把 service 的 baseUrl 传进去：那个是**小云雀**的域名（pippit.js 的 DEFAULT_BASE），
+         * 传了方舟的请求就会打到 xyq.jianying.com（实测 200 + 一张 HTML 页面）。
+         * 方舟的地址由 ark.js 自己的 DEFAULT_BASE 决定。 */
+        const r = await ark.generateAudio({ ak: useKey, model: media.model, prompt, format: fmt, audioRefs });
         const stamp = new Date().toISOString().replace(/[-:.TZ]/g, '').slice(0, 14);
         const rel = join(ASSETS_DIR, String(node.key || 'misc'), stamp + '-1.' + fmt).replace(/\\/g, '/');
         const abs = join(root, ...rel.split('/'));
@@ -363,12 +428,21 @@ function inlineAudioUrl(root, rel) {
           if (refAudios.length >= 10) break;
         }
         if (refAudios.length) trace('[媒体] 音色参考音频 ' + refAudios.length + ' 段随任务提交（' + node.title + '）');
+        /* 参考视频 / 编辑源视频（2026-12-02）：同样内联；≤10 段 */
+        const refVideos = [];
+        for (const p of (Array.isArray(media.videoUrls) ? media.videoUrls : []).slice(0, 10)) {
+          const u = inlineVideoUrl(root, p);
+          if (!u) continue;
+          refVideos.push(u);
+        }
+        if (refVideos.length) trace('[媒体] 参考视频 ' + refVideos.length + ' 段随任务提交（' + node.title + '）' + (media.taskType ? '｜' + media.taskType : ''));
         const sub = await ark.submitVideo({
           ak: arkKey,
           model: media.model,
           prompt,
           imageUrls: refImages,
           audioUrls: refAudios,
+          videoUrls: refVideos,
           durationSec: media.durationSec,
           ratio: media.ratio,
           resolution: media.resolution,
@@ -489,7 +563,7 @@ function inlineAudioUrl(root, rel) {
          * ★ 参考图职责声明（2026-11-13 用户：「提示词跟参考图的关系是否正确？」）。
          *
          * 原来的 finalPrompt = 画风一句 + 画面描述，**一个字都没提那几张图**；
-         * 多图时（例如某角色那张：1 张画风 + 3 张自己的）模型只能自己猜哪张管什么，
+         * 多图时（例如唐老板那张：1 张画风 + 3 张自己的）模型只能自己猜哪张管什么，
          * 常见后果：把画风图里的"内容/构图"也抄进去，或者把主体图当成风格参考。
          *
          * 这里按**提交顺序**自动写清职责（顺序是确定的：画风图在前，节点/元素自己的图在后），
@@ -567,6 +641,9 @@ function inlineAudioUrl(root, rel) {
           at: new Date().toISOString(),
           star: false,
           taskId: job.taskId || '',
+          /* 2026-12-02：编辑/延长产物记来源，便于溯源（显示规则不变，仍按时间排最右） */
+          from: String(media.from || ''),
+          taskType: String(media.taskType || ''),
           /* 2026-11-05：素材库要能收敛（采用/废弃）、判重、挂角色名 */
           kind: 'output',
           state: 'candidate',
@@ -1159,7 +1236,13 @@ function inlineAudioUrl(root, rel) {
     hasKey,
     ARK_VIDEO_MODELS: arkModels('video'),
     ARK_IMAGE_MODELS: arkModels('image'),
-    ARK_AUDIO_MODELS: ark.AUDIO_MODELS,
+    /* 三个音频模型的全集（实现都在，菜单**只暴露** AUDIO_PUBLIC_MODELS） */
+    ARK_AUDIO_MODELS: { ...ark.AUDIO_MODELS, ...ark.AUDIO15_MODELS, ...ark.TTS3_MODELS },
+    /*
+     * 2026-12-02 用户定：「先不接（TTS 3.0），只先给片厂接火山方舟的 Seed Audio 1.5。」
+     * ⇒ 画布音频节点只上架这一个；1.0（豆包语音）和 3.0（未授权）留在代码里，不显示。
+     */
+    AUDIO_PUBLIC_MODELS: { ...ark.AUDIO15_MODELS },
     arkModels,
     arkPixelSize: ark.pixelSize,
     usage,

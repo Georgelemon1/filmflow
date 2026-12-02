@@ -29,7 +29,7 @@
     - id: filmflow
       name: __FF_ENTRY__
       config:
-        roots: !!js (process.env.FILMFLOW_ROOTS || '<片库根>').split(';')
+        roots: !!js (process.env.FILMFLOW_ROOTS || 'E:\\filmflow').split(';')
 
     # 加：浏览器半边（官方 main 槽里的「工序」画布 + filmflow_propose 的提案卡）
     # 它的宿主半边还负责把片子目录登记成 DSH 的工作区（否则左边栏会显示一个
@@ -37,7 +37,7 @@
     - id: filmflow-ui
       name: __FF_CLIENT__
       config:
-        workspace: !!js (process.env.FILMFLOW_ROOTS || '<片库根>').split(';')[0]
+        workspace: !!js (process.env.FILMFLOW_ROOTS || 'E:\\filmflow').split(';')[0]
         # 左边栏显示的名字。目录名常常是英文的，界面上要是中文
         title: 片库
 
@@ -79,7 +79,7 @@
               write: false
               edit: false
           # ── 压缩（2026-11-12 加）────────────────────────────────────────
-          # 现场：示例5 的会话涨到 66.5 万 tokens，下一次请求 = 665640 + 384000
+          # 现场：测试5 的会话涨到 66.5 万 tokens，下一次请求 = 665640 + 384000
           # 超过 1M 窗口 ⇒ 报 CONTEXT_WINDOW_EXCEEDED，agent 直接不能干活。
           # 片场原来一条压缩都没挂（官方默认那套里才有）⇒ 上下文只涨不降。
           #
