@@ -1,0 +1,43 @@
+# 依赖与构建产物
+node_modules/
+dist/
+runtime/
+runtime/node.exe
+
+# 独立运行时装（体积大、与机器相关，不进仓库）
+standalone/
+*.exe
+*.asar
+
+# 本地数据 / 日志 / 凭据
+logs/
+*.log
+*.log.*
+dsh-home/
+.credentials*
+*.env
+.env.*
+*.key
+*.pem
+
+# 临时与备份
+*.bak
+*.bak-*
+*.tmp
+.tmp*
+staging/
+backups/
+
+# 媒体产物（片子自己的东西）
+*.mp4
+*.mov
+*.mkv
+*.wav
+*.mp3
+*.m4a
+cut/
+素材/
+
+# 系统
+Thumbs.db
+.DS_Store

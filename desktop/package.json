@@ -1,0 +1,14 @@
+{
+  "name": "filmflow-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "片厂 · FilmFlow 桌面版：Electron 壳 + 内置 DSH 运行时，打包成免安装 exe。",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron ."
+  },
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "electron-builder": "^26.18.0"
+  }
+}

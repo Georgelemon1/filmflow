@@ -1,0 +1,30 @@
+appId: com.filmflow.desktop
+productName: FilmFlow
+executableName: FilmFlow
+copyright: FilmFlow
+directories:
+  output: dist
+  buildResources: build
+files:
+  - main.js
+  - package.json
+extraResources:
+  - from: runtime
+    to: runtime
+  - from: ../standalone
+    to: standalone
+    filter:
+      - "**/*"
+      - "!logs/**"
+      - "!retired/**"
+      - "!dsh-home/sessions/**"
+      - "!dsh-home/.credentials.yaml"
+      - "!**/*.bak*"
+win:
+  artifactName: FilmFlow-${version}.exe
+  target:
+    - target: portable
+      arch:
+        - x64
+portable:
+  requestExecutionLevel: user
