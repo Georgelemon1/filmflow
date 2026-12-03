@@ -1,5 +1,10 @@
 # 音频模型：Seed Audio 1.5（Doubao-音频生成-1.5）
 
+> **提示词怎么写的权威说明（2026-12-03 起）**：官方 Skill `seed-audio-1-5-pe` 已装进本插件
+> `skills/seed-audio-1-5-pe/`（`SKILL.md` + `references/sound-writing-guide.md` 53KB、`api-rules.md`、`troubleshooting.md`）。
+> 取法：`filmflow_model_guide({model:"音频", full:true})`；官方提示词指南原文另存在 `docs/seed-audio-1.5-pe-SKILL.md`，
+> 官方教程在 `docs/seed-audio-1.5-tutorial.md`。**速查（本文件）只覆盖接口事实 + 最小写法。**
+>
 > 状态（2026-12-02）：**已接、已实测生成成功**（`host/media/ark.js` 的 `generateAudio` → `generateAudioArk15`）。
 > 走**火山方舟**，用 `ARK_API_KEY`（`ark-…`）；产物落 `.film/assets/<节点key>/<时间戳>-1.wav`。
 > 画布音频节点上只上架这一个模型（豆包语音 1.0 / TTS 3.0 的实现留着但不显示）。

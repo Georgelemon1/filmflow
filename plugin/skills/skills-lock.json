@@ -1,0 +1,12 @@
+{
+  "skills": {
+    "seed-audio-1-5-pe": {
+      "computedHash": "727c51b271c596ec7cf4baa33ed196fef0017e7cc162e3fa1de4c0e19f78fc76",
+      "source": "arkdocs.tos-cn-beijing.volces.com",
+      "sourceType": "well-known",
+      "sourceUrl": "https://arkdocs.tos-cn-beijing.volces.com/skills/",
+      "wellKnownDigest": "sha256:6275fc037521d593234c3a4993b388aa54b0673d5f0163d364c6a9e159e14eba"
+    }
+  },
+  "version": 2
+}

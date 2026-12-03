@@ -18285,13 +18285,13 @@ const pBool = (desc) => ({ type: 'boolean', description: desc });
           '返回：该模型的硬指标、结构公式、可用句式、负向控制、常见坑。',
           '**图片模型现在只有文生图**（请求不带参考图）：图像编辑、参考图/多图、组图都不支持 —— 别写这类提示词，也别让用户传参考图。',
           '',
-          '`full: true` = 连**完整 skill 全文**一起给：Seedance 2.5 → docs/sd25-pe-SKILL.md；Seedance 2.0 → docs/sd2-pe-SKILL.md；Seedream 4.0–5.0 → docs/seedream-pe-SKILL.md。',
+          '`full: true` = 连**完整 skill 全文**一起给：Seedance 2.5 → docs/sd25-pe-SKILL.md；Seedance 2.0 → docs/sd2-pe-SKILL.md；Seedream 4.0–5.0 → docs/seedream-pe-SKILL.md；音频（Seed Audio 1.5）→ docs/seed-audio-1.5-pe-SKILL.md（官方提示词指南原文）。',
           '要用在多宫格分镜、参考素材编号编排、编辑/首尾帧/延长、画面文字渲染、图像编辑（增删改替）、多图输入输出这类**步骤化**写法时再要全文；',
           '日常一镜一条提示词用速查就够，不必为了简单镜头拉几万字。',
         ].join('\n'),
         parameters: params({
           model: pStr('模型 id 或名字，例如 "Seedance 2.5"、"doubao-seedream-5-5-261028"、"Seedream 5.5"、"音频"（= Seed Audio 1.5）'),
-          full: pBool('要完整 skill 全文就传 true（Seedance 2.0 / 2.5、Seedream 4.0–5.0 都有全文；音频没有）'),
+          full: pBool('要完整 skill 全文就传 true（Seedance 2.0 / 2.5、Seedream 4.0–5.0、音频 Seed Audio 1.5 都有全文）'),
         }),
         output: { schema: OUT_SCHEMA, render: OUT_RENDER },
         async execute(args) {
@@ -18328,25 +18328,33 @@ const pBool = (desc) => ({ type: 'boolean', description: desc });
            * 这些步骤化写法都在完整 skill 里 —— 要细节就 full=true 给全文，日常镜头仍用速查。
            */
           if (args && args.full) {
-            const FULL = { sd25: 'sd25-pe-SKILL.md', sd2: 'sd2-pe-SKILL.md', seedream: 'seedream-pe-SKILL.md' };
+            /* 2026-12-03：音频也有全文了 —— 官方 Skill `seed-audio-1-5-pe`（含 references/）。
+             * 查找顺序 docs/ → skills/，两处都没有才算没有全文。 */
+            const FULL = { sd25: 'sd25-pe-SKILL.md', sd2: 'sd2-pe-SKILL.md', seedream: 'seedream-pe-SKILL.md', audio: 'seed-audio-1-5-pe/SKILL.md' };
             const fn = FULL[family];
             if (fn) {
-              const DOCDIR = join(dirname(fileURLToPath(import.meta.url)), 'docs');
+              const R = dirname(fileURLToPath(import.meta.url));
               let fullText = '';
-              try {
-                fullText = readFileSync(join(DOCDIR, fn), 'utf8');
-              } catch (e) {
-                throw new Error('完整 skill 读不到（docs/' + fn + '）：' + String((e && e.message) || e));
+              const tried = [];
+              for (const base of [join(R, 'docs'), join(R, 'skills')]) {
+                const p = join(base, fn);
+                tried.push(p);
+                try { fullText = readFileSync(p, 'utf8'); break; } catch { /* 试下一个 */ }
               }
+              if (!fullText) throw new Error('完整 skill 读不到（' + fn + '）：' + tried.join(' | '));
               return {
-                report: '【' + raw + '】完整提示词 skill（docs/' + fn + '，' + fullText.length + ' 字）\n\n'
+                report: '【' + raw + '】完整提示词 skill（' + fn + '，' + fullText.length + ' 字）\n\n'
                   + fullText.slice(0, 45000)
-                  + '\n\n==== 速查版（日常镜头看这份就够）====\n\n' + text.slice(0, 6000),
+                  + '\n\n==== 速查版（日常镜头看这份就够）====\n\n' + text.slice(0, 6000)
+                  + '\n\n==== 更细的参考（要就读文件）====\n'
+                  + '  ' + join(R, 'skills', 'seed-audio-1-5-pe', 'references', 'sound-writing-guide.md') + '  声音写作指南\n'
+                  + '  ' + join(R, 'skills', 'seed-audio-1-5-pe', 'references', 'api-rules.md') + '  接口能力与限制\n'
+                  + '  ' + join(R, 'skills', 'seed-audio-1-5-pe', 'references', 'troubleshooting.md') + '  疑难处理',
               };
             }
           }
           const tail = (args && args.full)
-            ? '\n\n==== 说明 ====\n  这个模型没有完整 skill 全文（音频只有速查），上面就是全部；画幅/时长/分辨率写进节点参数。'
+            ? '\n\n==== 说明 ====\n  这个模型没有完整 skill 全文，上面就是全部；画幅/时长/分辨率写进节点参数。'
             :
               '\n\n==== 下一步 ====\n  按这份写法改提示词；画幅/时长/分辨率/声音开关写进节点参数，不要写进正文。'
                 + '\n  要步骤化细节（多宫格分镜／参考素材编排／编辑与延长／画面文字）就再调一次带 full: true。';
