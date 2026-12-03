@@ -5962,6 +5962,27 @@ function lintUnitPrompt(raw) {
  * @returns {Array<{key:string,title:string,textKey:string,text:string}>}
  */
 function lookStylesOf(root) {
+  /*
+   * 2026-12-03：这个函数要**解析整份 project.json + 读画风 md**，而它被 looksForUnit
+   * 按「每个生成单元」调一次（实测 25 个片 PP.looks 合计 ~290ms）。
+   * 输入只取决于「声明 + 工艺目录下的文件」，所以按 (root, 廉价指纹) 缓存；
+   * 指纹 = project.json 与 工艺/ 下各文件的 size+mtime，改任何一个都会自动失效。
+   */
+  const _k = String(root).toLowerCase();
+  /*
+   * 指纹本身也要缓存：它有 readdir + 每个文件一次 stat，而本函数**每个生成单元调一次**
+   * （25 个片 × 每个片十几个单元 ⇒ 几万次 stat，实测反而更慢）。
+   * 同一次 state 重建里同一个片的指纹不会变，缓存 2 秒足够，够短也不会读到旧画风。
+   */
+  const _now = Date.now();
+  let _ctx = LOOKSTYLES_STAMP_CTX.get(_k);
+  if (!_ctx || _now - _ctx.at > 2000) {
+    _ctx = { at: _now, stamp: lookStylesStamp(root) };
+    LOOKSTYLES_STAMP_CTX.set(_k, _ctx);
+  }
+  const _stamp = _ctx.stamp;
+  const _hit = LOOKSTYLES_MEMO.get(_k);
+  if (_hit && _hit.stamp === _stamp) return _hit.value;
   const out = [];
   try {
     const decl = readDecl(join(root, DECL)).decl;
@@ -5991,7 +6012,31 @@ function lookStylesOf(root) {
     };
     walk(decl.stages);
   } catch { /* 读不到就当没有画风 */ }
+  if (LOOKSTYLES_MEMO.size > 200) LOOKSTYLES_MEMO.clear();
+  LOOKSTYLES_MEMO.set(_k, { stamp: _stamp, value: out });
   return out;
+}
+
+/* lookStylesOf 的缓存（见上） */
+const LOOKSTYLES_MEMO = new Map();
+const LOOKSTYLES_STAMP_CTX = new Map();
+/** 画风相关文件的廉价指纹：project.json + 工艺/ 下每个文件的 size+mtime */
+function lookStylesStamp(root) {
+  let acc = '';
+  try {
+    const st = statSync(join(root, DECL));
+    acc += Math.round(st.mtimeMs) + ':' + st.size;
+  } catch { acc += '0'; }
+  try {
+    const dir = join(root, '工艺');
+    for (const f of readdirSync(dir)) {
+      try {
+        const st = statSync(join(dir, f));
+        acc += '|' + f + ':' + Math.round(st.mtimeMs) + ':' + st.size;
+      } catch { /* 单个文件读不到就算了 */ }
+    }
+  } catch { /* 没有工艺目录 */ }
+  return acc;
 }
 
 /**
@@ -6001,6 +6046,16 @@ function lookStylesOf(root) {
  * @returns {Array<{name:string,text:string,shots:string[]}>}
  */
 function looksForUnit(root, covers, styles) {
+  /*
+   * 2026-12-03：这个函数在 state 重建的热路径上，**每个生成单元都要调一次**
+   * （实测 25 个片 PP.looks 合计 264ms）。它的输入只取决于「画风节点文本 + refs 绑定 +
+   * 本单元镜号」，重建期间不会变 ⇒ 按 (root, covers, refs 指纹) 缓存。
+   */
+  const nums0 = (covers || []).map(String).join(',');
+  const stamp = looksStamp(root);
+  const mk = 'lk|' + String(root).toLowerCase() + '|' + nums0 + '|' + stamp;
+  const memo = Array.isArray(styles) ? null : LOOKS_MEMO.get(mk);
+  if (memo) return memo;
   const list = Array.isArray(styles) ? styles : lookStylesOf(root);
   const nums = new Set((covers || []).map(String));
   let refs = [];
@@ -6013,7 +6068,20 @@ function looksForUnit(root, covers, styles) {
     if (shots.length && nums.size && !shots.some((s) => nums.has(s))) continue;
     hit.push({ name: st.title, text: String(st.text).trim(), shots });
   }
+  if (!Array.isArray(styles)) {
+    if (LOOKS_MEMO.size > 2000) LOOKS_MEMO.clear();
+    LOOKS_MEMO.set(mk, hit);
+  }
   return hit;
+}
+
+/* looksForUnit 的缓存（见上）：键里带 refs.json 的 mtime，改绑就自动失效 */
+const LOOKS_MEMO = new Map();
+function looksStamp(root) {
+  try {
+    const st = statSync(join(root, '.film', 'refs.json'));
+    return String(Math.round(st.mtimeMs)) + ':' + st.size;
+  } catch { return '0'; }
 }
 
 function lookInfoOf(root, lookNode) {
@@ -6033,13 +6101,27 @@ function lookInfoOf(root, lookNode) {
 }
 
 function lookTextForShots(root, shots) {
+  /*
+   * 2026-12-03：原来这个函数**每个生成单元都要把分镜表整份重读一遍再解析**
+   * （画布 state 每次重建 × 每个片的每个单元）。输入只有「分镜文件内容 + 这几个镜号」，
+   * 所以按 (root, 镜号, 文件指纹) 缓存 —— 一次重建里同一批镜号只解析一次。
+   */
+  let abs = '';
+  let stamp = '0';
+  let want0 = '';
   try {
+    abs = join(root, ...storyboardSrc(root).split('/'));
+    const st = statSync(abs);
+    stamp = Math.round(st.mtimeMs) + ':' + st.size;
+    want0 = (Array.isArray(shots) ? shots : []).map(String).join(',');
+    const mk = 'lt|' + String(root).toLowerCase() + '|' + want0 + '|' + stamp;
+    const cached = LOOKTEXT_MEMO.get(mk);
+    if (cached !== undefined) return cached;
     const shape = storyboardShape();
-    const abs = join(root, ...storyboardSrc(root).split('/'));
-    if (!shape || !existsSync(abs)) return '';
+    if (!shape || !existsSync(abs)) { LOOKTEXT_MEMO.set(mk, ''); return ''; }
     const data = parseTable(readFileSync(abs, 'utf8'), shape);
-    if (!data) return '';
-    const want = (Array.isArray(shots) ? shots : []).map(String);
+    if (!data) { LOOKTEXT_MEMO.set(mk, ''); return ''; }
+    const want = want0 ? want0.split(',') : [];
     const seen = [];
     for (const g of data.groups || []) {
       for (const r of g.rows || []) {
@@ -6048,9 +6130,15 @@ function lookTextForShots(root, shots) {
         if (v && !seen.includes(v)) seen.push(v);
       }
     }
-    return seen.join(' / ');
+    const out = seen.join(' / ');
+    if (LOOKTEXT_MEMO.size > 4000) LOOKTEXT_MEMO.clear();
+    LOOKTEXT_MEMO.set(mk, out);
+    return out;
   } catch { return ''; }
 }
+
+/* lookTextForShots 的缓存（见上） */
+const LOOKTEXT_MEMO = new Map();
 
 /**
  * 把【画风】段拼进一段最终提示词（用户 2026-11-06：「有该元素的地方都要同步」）。
@@ -6124,7 +6212,12 @@ function unitStateOf(root, u, jobs, assets, view, genDoc) {
     /* 存过的提示词也要带画风：画风改了它就该跟着变（用户 2026-11-06） */
     prompt: (() => {
       const raw = rec ? String(rec.prompt || '') : '';
-      const lk = lookTextForShots(root, u.covers || []);
+      /*
+       * 2026-12-03：`lookTextForShots` 原来在**这里无条件算**，但它只有下面那条
+       * 「退回存的稿」分支才用到；V2 现拼这条路根本不看它 ⇒ 改成用到时才算。
+       */
+      let lkCache;
+      const lkOf = () => (lkCache === undefined ? (lkCache = lookTextForShots(root, u.covers || [])) : lkCache);
       const isHuman = rec && String(rec.source || '') === 'human' && raw.trim();
       /*
        * 画布上要看到的就是**真正发出去的那份**（2026-11-09，2026-11-15 加强）：
@@ -6135,7 +6228,7 @@ function unitStateOf(root, u, jobs, assets, view, genDoc) {
       if (!isHuman && view && Array.isArray(view.rows) && view.rows.length) {
         try {
           const durIn = view.rows.reduce((a, r) => a + (Number(r.dur) || 0), 0) || Number(u.durationSec) || 0;
-          const made = composeUnitPromptV2({ rows: view.rows, refs: view.refs, durationSec: durIn, voices: view.voices, looks: looksForUnit(root, u.covers), videos: videosForUnit(root, u) });
+          const made = stProf('pp.compose', () => composeUnitPromptV2({ rows: view.rows, refs: view.refs, durationSec: durIn, voices: view.voices, looks: stProf('pp.looks', () => looksForUnit(root, u.covers)), videos: stProf('pp.videos', () => videosForUnit(root, u)) }));
           if (made) return appendMaterialDuties(made, view.refs, view.materials);
         } catch (e) {
           trace('[画布提示词] V2 拼装失败，退回存的稿：' + String((e && e.message) || e));
@@ -6147,8 +6240,8 @@ function unitStateOf(root, u, jobs, assets, view, genDoc) {
        * 参考素材段（@图片N）以前只在点 ▶ 时才拼，画布上看不到编号，人就无法核对。
        * view 由 unitViewOf() 给；没给就退回只看画风，行为不变。
        */
-      if (view) return injectLookSection(withFreshRefs(raw, view.rows, view.refs, view.materials, view.voices), lk);
-      return injectLookSection(raw, lk);
+      if (view) return injectLookSection(withFreshRefs(raw, view.rows, view.refs, view.materials, view.voices), lkOf());
+      return injectLookSection(raw, lkOf());
     })(),
     /*
      * 音色（2026-11-15）：这个单元会带哪些 @音频N。
@@ -8468,6 +8561,8 @@ function attachRowGen(root, stages) {
         for (const u of UNITS) for (const no of u.covers || []) byNo.set(String(no), String(u.id));
         const present = new Set(nos.map((x) => String(x)));
         stProf('rgUnitMap', () => {
+        /* 2026-12-03 细分：一个单元里到底哪一步贵（画布 state 每次重建都要跑一遍） */
+        const timed = (k, fn) => stProf(k, fn);
         n.units = UNITS
           .filter((u) => (u.covers || []).some((no) => present.has(String(no))))
           .map((u) => ({
@@ -8476,10 +8571,10 @@ function attachRowGen(root, stages) {
             durationSec: Number(u.durationSec) || 0,
             why: String(u.why || ''),
             /* 参考素材：绑了图的排在前面，没绑的排后面（画布上先显示已就绪的） */
-            refs: refsForUnit(root, u, rows).sort((a, b) => (b.images.length ? 1 : 0) - (a.images.length ? 1 : 0)),
+            refs: timed('rgU.refs', () => refsForUnit(root, u, rows)).sort((a, b) => (b.images.length ? 1 : 0) - (a.images.length ? 1 : 0)),
             /* 用户手加的素材（素材1、素材2…）：和元素无关，自己带编号 */
-            materials: materialsForUnit(root, u),
-            ...unitStateOf(root, u, jobs, assets, unitViewOf(root, u, rows), GEN_DOC),
+            materials: timed('rgU.mats', () => materialsForUnit(root, u)),
+            ...timed('rgU.state', () => unitStateOf(root, u, jobs, assets, unitViewOf(root, u, rows), GEN_DOC)),
           }));
         });
         for (const no of Object.keys(gen)) gen[no].unit = byNo.get(String(no)) || '';
@@ -12116,7 +12211,9 @@ export function apply(ctx, config) {
    *   · 正在算的时候后来的请求直接**等同一个 promise**，不再各自算一遍
    * 任何写操作之后最多 800ms 就能看到新状态，肉眼无感。
    */
-  const STATE_CACHE = { at: 0, value: null, building: null, ttl: 2000 };
+  /* ttl 2s → 5s（2026-12-03）：一次全量重建 0.4–2.7 秒，2 秒就过期等于一直重建。
+   * 界面靠 /filmflow/rev 判断"有没有变"，这里的缓存只兜底，不必这么短。 */
+  const STATE_CACHE = { at: 0, value: null, building: null, ttl: 5000 };
   /**
    * 最近一次写操作的时刻（2026-11-26）。
    *
@@ -12130,26 +12227,12 @@ export function apply(ctx, config) {
    * @param {{fresh?: boolean}} [opts] - fresh=true 跳过 2 秒缓存（自测与排障用：
    *   写完立刻读 state 时，缓存会把旧结果还给你，selftest 里连着几条断言就是这么假失败的）
    */
-  function currentStateCached(opts = {}) {
-    const now = Date.now();
-    if (!opts.fresh) {
-      if (STATE_CACHE.value && now - STATE_CACHE.at < STATE_CACHE.ttl) return STATE_CACHE.value;
-      if (STATE_CACHE.building) return STATE_CACHE.building;
-      /* stale-while-revalidate：闲着的时候先把旧结果给界面，后台慢慢算 */
-      if (STATE_CACHE.value && now - LAST_WRITE_AT > 1500) {
-        STATE_CACHE.building = Promise.resolve().then(() => {
-          try {
-            const v = currentState();
-            STATE_CACHE.value = v;
-            STATE_CACHE.at = Date.now();
-            return v;
-          } finally {
-            STATE_CACHE.building = null;
-          }
-        });
-        return STATE_CACHE.value;
-      }
-    }
+  /**
+   * 重建全量 state（同一时刻只跑一份，后来的复用同一个 promise）。
+   * @returns {Promise<object>}
+   */
+  function rebuildState() {
+    if (STATE_CACHE.building) return STATE_CACHE.building;
     STATE_CACHE.building = Promise.resolve().then(() => {
       try {
         const v = currentState();
@@ -12161,6 +12244,35 @@ export function apply(ctx, config) {
       }
     });
     return STATE_CACHE.building;
+  }
+
+  function currentStateCached(opts = {}) {
+    const now = Date.now();
+    if (!opts.fresh) {
+      if (STATE_CACHE.value && now - STATE_CACHE.at < STATE_CACHE.ttl) return STATE_CACHE.value;
+      /*
+       * ★ 2026-12-03 修（用户：「进一个项目加载的好慢」）：
+       *
+       * 现场实测（25 个片）：一次全量重建 **0.4–2.7 秒**、响应 2.5MB；
+       * 而这里原来写着 `if (STATE_CACHE.building) return STATE_CACHE.building;`
+       * ——**只要后台正在重建，下一个读请求就排在它后面等**。
+       * 用户点进片的那一下如果正好撞上重建，就是干等 2 秒多，体感"进项目很慢"。
+       *
+       * 现在：手里有旧值就先给旧值（最多旧一轮，肉眼无感），绝不让读请求去等重建。
+       * 只有"刚写过（1.5 秒内）"和"手里一份都没有（冷启动）"才等 —— 那两种情况下
+       * 旧值要么会骗人，要么根本不存在。
+       */
+      if (STATE_CACHE.value && now - LAST_WRITE_AT > 1500) {
+        void rebuildState();
+        return STATE_CACHE.value;
+      }
+      if (STATE_CACHE.value) {
+        /* 刚写过：给旧值会让人以为改动丢了 ⇒ 这次等真的新结果 */
+        return rebuildState();
+      }
+      return rebuildState();
+    }
+    return rebuildState();
   }
 
   /** 片库只需要这一小撮字段：不解析 md、不算过期、不跑迁移。 */
