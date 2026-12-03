@@ -18292,6 +18292,13 @@ const pBool = (desc) => ({ type: 'boolean', description: desc });
         parameters: params({
           model: pStr('模型 id 或名字，例如 "Seedance 2.5"、"doubao-seedream-5-5-261028"、"Seedream 5.5"、"音频"（= Seed Audio 1.5）'),
           full: pBool('要完整 skill 全文就传 true（Seedance 2.0 / 2.5、Seedream 4.0–5.0、音频 Seed Audio 1.5 都有全文）'),
+          /*
+           * 2026-12-03：片厂 agent 的 filmflow_read **只能在当前片目录里读**（fsWithin），
+           * 插件目录下的 skills/references 它读不到。所以参考全文必须由这个工具直接吐回去。
+           */
+          doc: pStr('可选：要哪一份参考全文（目前只有音频）—— guide=声音写作指南 / api=接口规则 / troubleshoot=疑难处理'),
+          from: pStr('可选：参考全文从第几行开始（默认 1）'),
+          lines: pStr('可选：一次读多少行（默认 400，上限 4000）'),
         }),
         output: { schema: OUT_SCHEMA, render: OUT_RENDER },
         async execute(args) {
@@ -18346,10 +18353,46 @@ const pBool = (desc) => ({ type: 'boolean', description: desc });
                 report: '【' + raw + '】完整提示词 skill（' + fn + '，' + fullText.length + ' 字）\n\n'
                   + fullText.slice(0, 45000)
                   + '\n\n==== 速查版（日常镜头看这份就够）====\n\n' + text.slice(0, 6000)
-                  + '\n\n==== 更细的参考（要就读文件）====\n'
-                  + '  ' + join(R, 'skills', 'seed-audio-1-5-pe', 'references', 'sound-writing-guide.md') + '  声音写作指南\n'
-                  + '  ' + join(R, 'skills', 'seed-audio-1-5-pe', 'references', 'api-rules.md') + '  接口能力与限制\n'
-                  + '  ' + join(R, 'skills', 'seed-audio-1-5-pe', 'references', 'troubleshooting.md') + '  疑难处理',
+                  + '\n\n==== 更细的参考（用这个工具取，别用 filmflow_read —— 它只能在片目录里读）====\n'
+                  + '  filmflow_model_guide({model:"音频", doc:"guide"})        声音写作指南（分轨/时间轴/画面转声音都在里面，53KB，可分页）\n'
+                  + '  filmflow_model_guide({model:"音频", doc:"api"})          接口能力与限制\n'
+                  + '  filmflow_model_guide({model:"音频", doc:"troubleshoot"}) 疑难处理\n'
+                  + '  大文件用 from / lines 翻页（默认 400 行）。',
+              };
+            }
+          }
+          /*
+           * 2026-12-03：参考全文（references/*.md）直接由工具吐回 ——
+           * 片厂 agent 的 filmflow_read 走 `fsWithin(片目录)`，插件目录下的 skills/ 它读不到。
+           */
+          {
+            const docKey = String((args && args.doc) || '').trim().toLowerCase();
+            if (docKey) {
+              const DOCS = {
+                audio: { guide: 'sound-writing-guide.md', api: 'api-rules.md', troubleshoot: 'troubleshooting.md' },
+              };
+              const map = DOCS[family];
+              if (!map) throw new Error('这个模型没有参考全文（目前只有音频：doc=guide / api / troubleshoot）');
+              const nm = map[docKey];
+              if (!nm) throw new Error('doc 只能是 ' + Object.keys(map).join(' / ') + '（音频）');
+              const p = join(dirname(fileURLToPath(import.meta.url)), 'skills', 'seed-audio-1-5-pe', 'references', nm);
+              let body = '';
+              try { body = readFileSync(p, 'utf8'); } catch (e) {
+                throw new Error('参考全文读不到（' + p + '）：' + String((e && e.message) || e));
+              }
+              const all = body.split(/\r?\n/);
+              const fromLine = Math.max(1, Number(args && args.from) || 1);
+              const want = Math.min(4000, Math.max(1, Number(args && args.lines) || 400));
+              const endLine = Math.min(all.length, fromLine - 1 + want);
+              const part = all.slice(fromLine - 1, endLine)
+                .map((ln, i) => String(fromLine + i).padStart(5) + '| ' + ln)
+                .join('\n');
+              const more = endLine < all.length
+                ? '\n\n==== 还有 ' + (all.length - endLine) + ' 行 ====\n  接着读：filmflow_model_guide({model:"' + raw + '", doc:"' + docKey + '", from:' + (endLine + 1) + '})'
+                : '';
+              return {
+                report: '【' + raw + '】' + nm + '（共 ' + all.length + ' 行，这里是 ' + fromLine + '–' + endLine + ' 行）\n'
+                  + '来源：官方 Skill seed-audio-1-5-pe/references/' + nm + '\n\n' + part + more,
               };
             }
           }
