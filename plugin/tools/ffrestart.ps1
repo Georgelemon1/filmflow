@@ -8,10 +8,25 @@
 #   powershell -ExecutionPolicy Bypass -File plugins/dsh-filmflow/tools/ffrestart.ps1
 #
 # 行为：抢锁（拿不到就等，最多 90 秒）→ 停 → 起 → 等 /filmflow/ping 通 → 放锁。
+#
+# ★ 2026-12-04 加「真的换了服务」核对：
+#   现场是「改了 client.js、跑了重启、ping 也通，但页面上还是旧样式」。
+#   真相：前端由**独立的 node 服务进程**（resources/runtime/node.exe）在跑，它不一定跟着
+#   FilmFlow.exe 一起死。没死透时，新实例会走 server.mjs 的「端口被占 → 只开个窗」分支，
+#   于是 ping 立刻通、看起来重启成功，实际仍是老服务在响。
+#   ⇒ 现在按端口找属主：先收掉它和漏网的 node，起完再核对属主确实换了，否则报错退出 5。
 
 $ErrorActionPreference = 'Stop'
 $lock = Join-Path $env:LOCALAPPDATA 'FilmFlow\.restart.lock'
 $exe = Join-Path $env:LOCALAPPDATA 'Programs\FilmFlow\FilmFlow.exe'
+
+function Get-ServerPid {
+    try {
+        $c = Get-NetTCPConnection -LocalPort 3210 -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($c) { return [int]$c.OwningProcess }
+    } catch { }
+    return 0
+}
 
 $handle = $null
 for ($i = 0; $i -lt 90; $i++) {
@@ -41,9 +56,21 @@ try {
     $handle.Write($bytes, 0, $bytes.Length)
     $handle.Flush()
 
-    Write-Host "· 停片场…"
+    $oldPid = Get-ServerPid
+    Write-Host "· 停片场…（当前 3210 属主 pid=$oldPid）"
     Get-Process FilmFlow -ErrorAction SilentlyContinue | Stop-Process -Force
-    Start-Sleep -Seconds 3
+    if ($oldPid) { Stop-Process -Id $oldPid -Force -ErrorAction SilentlyContinue }
+    # 漏网的老服务（命令行里带 FilmFlow\resources\standalone 的 node）也收掉
+    try {
+        Get-CimInstance Win32_Process -Filter "Name='node.exe'" |
+            Where-Object { $_.CommandLine -and $_.CommandLine -match 'FilmFlow\\resources\\standalone' } |
+            ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+    } catch { }
+    for ($i = 0; $i -lt 24; $i++) {
+        if (-not (Get-ServerPid)) { break }
+        Start-Sleep -Milliseconds 500
+    }
+    if (Get-ServerPid) { Write-Host "✗ 3210 还被占着，停不掉"; exit 5 }
 
     if (-not (Test-Path $exe)) { Write-Host "✗ 找不到 $exe"; exit 3 }
     Write-Host "· 起片场…"
@@ -53,7 +80,17 @@ try {
         Start-Sleep -Seconds 1
         try {
             $r = Invoke-WebRequest 'http://127.0.0.1:3210/filmflow/ping' -UseBasicParsing -TimeoutSec 3
-            if ($r.StatusCode -eq 200) { Write-Host "✓ 片场已起来（$($i + 1) 秒）"; break }
+            if ($r.StatusCode -eq 200) {
+                $newPid = Get-ServerPid
+                if ($newPid -and $newPid -ne $oldPid) {
+                    Write-Host "✓ 片场已起来（$($i + 1) 秒，服务 pid $oldPid → $newPid）"
+                    break
+                }
+                if ($newPid -eq $oldPid) {
+                    Write-Host "✗ 属主没变（还是 $newPid）：跑的是老服务，代码没生效"
+                    exit 6
+                }
+            }
         } catch { }
         if ($i -eq 59) { Write-Host "⚠ 60 秒没等到 ping 通，看 %LOCALAPPDATA%\FilmFlow\logs\dsh.log"; exit 4 }
     }

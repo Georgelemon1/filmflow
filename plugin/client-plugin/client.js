@@ -1615,7 +1615,12 @@ function cardProject(card) {
 .ff-stage.drag{cursor:grabbing}
 .ff-stage.pannable{cursor:grab}
 .ff-stage.pannable.drag{cursor:grabbing}
-.ff-world{position:absolute;left:0;top:0;transform-origin:0 0;padding:32px}
+.ff-world{position:absolute;left:0;top:0;transform-origin:0 0;padding:32px;
+  /* 2026-12-04（用户：「拖拽、缩放速度都很慢」）：画布是靠改 world 的 transform 平移缩放的，
+     但它原来**没有提升成独立图层** ⇒ Chromium 每改一次 transform 就把里面 5900 多个元素
+     （58 个节点 + 601 条导线）整片重画。实测同一段拖拽：不提升 116–256ms/帧，
+     提升后 33–39ms/帧（见 项目导读 §14「画布拖拽慢」）。will-change 不改变布局尺寸，安全。 */
+  will-change:transform}
 
 /* ── 树 + 导线 ────────────────────────────────────────────────────────
  *
@@ -3311,7 +3316,8 @@ let FIT_ROOT = '';
 				 * 平移改由「双击进入自由拖拽」或空白处拖来做。
 				 */
 				const k = e.deltaY < 0 ? 1.1 : 1 / 1.1;
-				const ns = Math.max(0.25, Math.min(2.5, VIEW.s * k));
+				/* 2026-12-03 用户：「缩放能力再强一点」—— 范围从 25%–250% 放宽到 5%–600% */
+				const ns = Math.max(0.05, Math.min(6, VIEW.s * k));
 				const r = stage.getBoundingClientRect();
 				const mx = e.clientX - r.left;
 				const my = e.clientY - r.top;
