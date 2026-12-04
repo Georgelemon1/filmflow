@@ -19,8 +19,6 @@
 
 ## 安装与启动
 
-### 方式一：源码运行
-
 ```bash
 git clone https://github.com/Georgelemon1/filmflow
 cd filmflow
@@ -34,17 +32,7 @@ node plugin/standalone/server.mjs
 
 启动后服务监听 `127.0.0.1:3210`。可选参数：`--port <端口>`、`--no-open`（不自动开窗）。未设置上述环境变量时，数据目录与片库目录均位于 `plugin/standalone/` 下。
 
-### 方式二：打包为桌面程序
-
-```bash
-# 前置条件：desktop/runtime/ 内须提供 DSH 运行时；仓库根须提供 standalone/（含启动器、plugin 快照与 runtime），结构见 desktop/main.js 注释
-cd desktop
-npm install
-npm start                                                              # 开发运行
-npx electron-builder --win portable --x64 --config electron-builder.yml # 生成免安装版
-```
-
-桌面版数据目录固定为 `%LOCALAPPDATA%\FilmFlow`。
+如需生成免安装的桌面版（exe），打包所需的目录结构与命令见 `desktop/main.js` 文件头部注释。
 
 ---
 
