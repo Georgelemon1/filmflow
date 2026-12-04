@@ -1,16 +1,8 @@
 # 片厂 · FilmFlow
 
-做 AI 短片用：从故事、剧本、分镜，到画面与配音的生成，再到剪成片，全部在同一张画布上完成。
-人在画布上修改，AI 在同一张画布上撰写与生成。
+*An AI film-production workbench for the DeepSeek Harness.*
 
-![节点库：每一格是一张工序卡模板](docs/screenshots/node-library.png)
-
----
-
-一部短片要走十几个步骤，每一步都有自己的写法和产出。片厂把这些步骤排在同一张图上：
-一个方框是一步，框里写这一步做什么、产出放在哪，框之间的连线表示先后顺序。
-改动前面一步，后面受影响的方框会被标出来，提醒你回去更新。
-画面、视频与配音由火山方舟的模型生成；最后在同一个界面里排轨道、出片。
+片厂用于制作 AI 影片。一部影片自构思至成片须经十余个环节，各环节的写作要求与产物位置互不相同。片厂将上述环节绘制为一张流程图：每一方框表示一个环节，框内载明该环节的任务与产物，框间连线表示先后次序。任一环节内容变更后，其后受影响的环节将标注为过期，须经处理并执行对齐。图像、视频与音频由火山方舟模型生成；成片所需的时间轴装配与导出于剪辑节点内完成。
 
 ---
 
@@ -21,7 +13,7 @@
 | 操作系统 | Windows 10 / 11 |
 | Node.js | 18 及以上 |
 | DeepSeek Harness | `npm i -g @deepseek-ai/dsh`，并使 `dsh` 可在命令行调用 |
-| 模型 Key | 火山方舟 API Key（`ark-…`），用于图片、视频与音频生成 |
+| 模型密钥 | 火山方舟 API Key（`ark-…`），用于图像、视频与音频生成 |
 
 ---
 
@@ -40,12 +32,12 @@ set FILMFLOW_ROOTS=%LOCALAPPDATA%\FilmFlow\films  # 片库目录
 node plugin/standalone/server.mjs
 ```
 
-服务默认监听 `127.0.0.1:3210`。可选参数：`--port <端口>`、`--no-open`（不自动开窗）。未设置上述两个环境变量时，数据与片库均落在 `plugin/standalone/` 下。
+启动后服务监听 `127.0.0.1:3210`。可选参数：`--port <端口>`、`--no-open`（不自动开窗）。未设置上述环境变量时，数据目录与片库目录均位于 `plugin/standalone/` 下。
 
 ### 方式二：打包为桌面程序
 
 ```bash
-# 前置：desktop/runtime/ 内提供 DSH 运行时；仓库根提供 standalone/（启动器、plugin 快照与 runtime），结构见 desktop/main.js 注释
+# 前置条件：desktop/runtime/ 内须提供 DSH 运行时；仓库根须提供 standalone/（含启动器、plugin 快照与 runtime），结构见 desktop/main.js 注释
 cd desktop
 npm install
 npm start                                                              # 开发运行
@@ -56,27 +48,27 @@ npx electron-builder --win portable --x64 --config electron-builder.yml # 生成
 
 ---
 
-## 配置 Key
+## 配置访问密钥
 
-首次启动后，编辑 `%LOCALAPPDATA%\FilmFlow\dsh-home\.credentials.yaml`：
+首次启动后，于 `%LOCALAPPDATA%\FilmFlow\dsh-home\.credentials.yaml` 内填写：
 
 ```yaml
 refs:
   DEEPSEEK_API_KEY: sk-…   # 对话模型
-  ARK_API_KEY: ark-…       # 生成（Seedream 出图 / Seedance 出视频 / Seed Audio 1.5 出音频）
+  ARK_API_KEY: ark-…       # 生成：Seedream 出图、Seedance 出视频、Seed Audio 1.5 出音频
 ```
 
-Key 于每次生成时读取，修改后无需重启。未配置 `ARK_API_KEY` 时仍可编辑与对话，但无法生成。
+密钥于每次生成时读取，修改后无需重启。未填写 `ARK_API_KEY` 时，仍可编辑内容与对话，但无法执行生成。
 
 ---
 
-## 使用流程
+## 基本使用
 
-1. 启动后进入「片库」，新建片子并选择预设（如对白悬疑片），画布上即出现这一步的全部工序。
-2. 点击任意方框修改内容：表格按行编辑、列表按条编辑，保存时写回对应文件，改动前自动备份。
-3. 需要新增步骤时，点方框右上角的 ＋；前面改过、后面尚未跟上的步骤会显示过期标记，处理完后执行对齐。
-4. 打开分镜表，选中一行或一组生成单元，填写提示词、挂参考图，点击 ▶ 生成画面或配音。生成只能由人发起。
-5. 需要成片时，在「分镜脚本」的 ＋ 菜单中新建「剪辑节点」，导入分镜、调整轨道，导出视频或 EDL。
+1. 启动后进入片库，新建影片并选择预设，画布随即显示该预设的全部环节。
+2. 点击任一方框编辑内容。表格按行编辑，列表按条编辑；保存时写回对应文件，并自动备份。
+3. 于方框右上角点击 ＋ 添加环节。上游内容变更后，下游环节标注为过期；处理完毕后执行对齐。
+4. 于分镜表选中若干行，组成生成单元；填写提示词、挂载参考图后，点击 ▶ 执行生成。生成仅可由用户发起。
+5. 需输出成片时，于「分镜脚本」的 ＋ 菜单中新建「剪辑节点」，导入分镜、排列轨道，导出视频或 EDL。
 
 角色卡（身份、外貌、服装、性格、参考图、音色）为全局资源，可跨片复用。
 
@@ -86,7 +78,7 @@ Key 于每次生成时读取，修改后无需重启。未配置 `ARK_API_KEY` �
 
 | 内容 | 路径 |
 |---|---|
-| 片子 | `%LOCALAPPDATA%\FilmFlow\films`（`FILMFLOW_ROOTS`） |
+| 影片 | `%LOCALAPPDATA%\FilmFlow\films`（`FILMFLOW_ROOTS`） |
 | 会话、密钥、日志 | `%LOCALAPPDATA%\FilmFlow`（`FILMFLOW_DSH_HOME`） |
 | 角色库 | `%LOCALAPPDATA%\FilmFlow\library` |
 
