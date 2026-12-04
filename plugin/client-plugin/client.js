@@ -6674,8 +6674,30 @@ function openImageNodePicker(n, mode) {
 					const hit = legal.filter((t) => !q
 						|| String(t.title || "").toLowerCase().includes(q)
 						|| String(t.note || "").toLowerCase().includes(q));
+					/*
+					 * 剪辑节点（2026-12-04 用户：「应该从分镜脚本节点后面新建」）：
+					 * 它不是工序节点、不在模板库里，所以单独挂一项。开/关写 project.json 的 clip 标记。
+					 */
+					const isSb = String(parent.template || "") === "storyboard";
+					const sbHit = isSb && (!q || "剪辑".includes(q) || q.includes("剪辑") || "剪辑节点".includes(q));
+					if (sbHit) {
+						const cur = (S.projects || []).find(
+							(x) => String(x.root || "").toLowerCase() === String(S.current || "").toLowerCase(),
+						) || {};
+						const on = cur.clip === true;
+						const b = el("button", "ff-tpl-it", on ? "✓ 剪辑节点（已开，点一下关掉）" : "▤ 剪辑节点（时间轴）");
+						b.title = on
+							? "关掉这个片的剪辑节点（轨道数据不删，随时能开回来）"
+							: "在分镜脚本后面建一块剪辑区：导入分镜 → 排轨道 → 出片 → 导 EDL";
+						b.addEventListener("click", (ev) => {
+							ev.stopPropagation();
+							closeLayer(".ff-tpl");
+							void structure({ type: "clip", value: !on });
+						});
+						listBox.append(b);
+					}
 					if (!hit.length) {
-						listBox.append(el("div", "ff-tpl-empty", legal.length ? "没有匹配的模板" : "这个节点下面不能再挂别的节点"));
+						if (!sbHit) listBox.append(el("div", "ff-tpl-empty", legal.length ? "没有匹配的模板" : "这个节点下面不能再挂别的节点"));
 						return;
 					}
 					for (const t of hit) {
@@ -7453,8 +7475,10 @@ function openImageNodePicker(n, mode) {
 					 * 剪辑节点（2026-11-30）：画布上的一个节点，不是新页面。
 					 * ⚠ 角色卡不挂它（2026-12-02）：卡没有时间轴，挂上去只会报
 					 * 「读时间轴失败：这不是一部已发现片：card:…」，还会盖住整张卡。
+					 * ★ 2026-12-04 用户：「不要一个新项目一建立就默认存在，应该从分镜脚本后面新建」
+					 *   ⇒ 只有 project.json 里 `clip: true` 的片才挂；开它用「分镜脚本」节点 ＋ 菜单里那一项。
 					 */
-					if (!CARD) {
+					if (!CARD && p.clip) {
 						try { col.prepend(mountEditNode(p.root)); } catch (e) { ccDiag("[剪辑] 节点挂载失败：" + String((e && e.message) || e)); }
 					}
 					const needFit = !CARD && String(p.root || '') !== FIT_ROOT;

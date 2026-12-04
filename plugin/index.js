@@ -3455,6 +3455,27 @@ function structureOp(root, op) {
   const { all, dependents } = graphOf(stages);
   const keySet = new Set(all.map((x) => String(x.node.key)));
 
+  if (String(op?.type) === 'clip') {
+    /*
+     * 剪辑节点开关（2026-12-04 用户：「剪辑节点不要一个新项目一建立一开就默认存在，
+     * 应该从分镜脚本节点后面新建」）。
+     *
+     * 它原来是无条件挂在画布最右边的 UI 节点，没有声明 ⇒ 每个新片一开就有。
+     * 现在改成**每部片自己决定**：project.json 里 `clip: true` 才挂，
+     * 由画布上「分镜脚本」节点的 ＋ 菜单里那一项来开/关。
+     * 不是工序节点，所以不进 stages、不给 agent 工具。
+     */
+    const on = op.value !== false;
+    if (on) decl.clip = true; else delete decl.clip;
+    const bak = backup(root, abs);
+    writeFileSync(abs, JSON.stringify(decl, null, 2) + '\n', 'utf8');
+    logChange(root, {
+      op: 'clip', key: 'clip', title: '剪辑节点', by: op.by || 'user', why: op.why || '',
+      detail: on ? '打开剪辑节点' : '关掉剪辑节点',
+    });
+    return { ok: true, type: 'clip', on, backup: bak };
+  }
+
   if (type === 'add') {
     const tplId = String(op.template || 'blank');
     const at = String(op.at || '');
@@ -11557,6 +11578,8 @@ function buildProject(projectRoot) {
     agent: agentStatusOf(projectRoot),
     // 待确认的提案数（画布上那个提案栏要用）
     pendingProposals: readProposals(projectRoot).filter((x) => x.status === 'pending').length,
+    /* 剪辑节点开关（2026-12-04）：默认关，用户在「分镜脚本」的 ＋ 里打开才挂出来 */
+    clip: decl?.clip === true,
     // 左侧 Agent 栏要显示的消息流
     feed: readFeed(projectRoot),
     // ★ Agent 自己说过什么（走 session.deriveMessages()）
