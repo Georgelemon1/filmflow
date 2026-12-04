@@ -1,168 +1,109 @@
 # 片厂 · FilmFlow
 
-> **把一部 AI 影片的工序、提示词、角色、素材和剪辑，全放在同一张画布上。**
-> 人和 AI 助手在同一张图前干活：AI 写、AI 生成，你在图上改、在时间轴上剪。
->
-> *An AI film-production workbench that keeps every step of a film — outline, script, storyboard, prompts, cast, footage and the final cut — on one live canvas. Built as a plugin for the DeepSeek Harness.*
+**把一部 AI 影片的工序、提示词、角色、素材和剪辑，放在同一张画布上。**
+你和 AI 助手在同一张图前干活：它写、它生成，你在图上改、在时间轴上剪。
 
-**想直接上手**：看 [docs/TUTORIAL.md](docs/TUTORIAL.md)（新建一部片 → 画布操作 → 生成单元 → 剪辑 → 出片）。
-**想先知道它是什么**：往下读。
+*An AI film-production workbench built as a plugin for the DeepSeek Harness.*
 
----
-
-## 这是什么
-
-做一部 AI 短片，真正麻烦的从来不是"让模型写一段话"，而是这几件事同时失控：
-
-- 提示词散在聊天记录里，改过哪一版说不清；
-- 一个人物在三十二个镜头里的描述互相打架；
-- 素材生成了一堆，哪条对应哪一个镜头全靠脑子记；
-- 上游剧本改了，下游的分镜、提示词、配音没有一个跟着变，最后才发现全是旧的。
-
-片厂把这些**收进一张工序图**：每一步是一张"工序卡"，卡片上写着这一步的指令、产物、读谁的数据；卡片之间的连线就是"谁依赖谁"。改上游，下游自动标 ⚠ 过期；点开任何一张卡，正文就地编辑——该是表格就是表格，该是多栏就是多栏，不是一坨富文本。
-
-它**不是**一个生成模型，也不是一个修图软件。它是一张**把事情按顺序钉住**的工作台。
-
-| 你以前 | 用片厂 |
-|---|---|
-| 提示词存在记事本 / 聊天里 | 存在节点正文里，跟工序绑在一起，改哪句看得见 |
-| 改剧本后逐个通知下游 | 改完上游，下游自动标 ⚠ 过期，人（或 AI 助手）逐个处理 |
-| 人物设定靠记 | 全局人物卡：身份 / 外貌 / 服装 / 性格 / 参考图 / 音色，跨片复用 |
-| 素材和镜头对不上 | 每个生成单元绑定分镜行，素材按单元归档，剪辑时按行落轨 |
-| 剪辑靠拖时间线 | 工序里每个镜头都设计好了，到剪辑只需**装配 + 微调** |
+![节点库：每一格是一张「工序卡」模板](docs/screenshots/node-library.png)
 
 ---
 
-## 它怎么想（三个核心概念）
+## 它解决什么
 
-**1. 工序即数据。**
-一部片 = 一个目录 + 一份 `.film/project.json`。里面声明了每一步的编号、标题、执行口径、产物路径、依赖谁。画布只是这份声明的一个视图；AI 助手的工具也读同一份数据。所以人和 AI 看到的永远是同一件事。
+做 AI 短片，难的不是"让模型写一段话"，而是这几件事同时失控：提示词散在聊天里、同一个人物在几十个镜头里描述互相打架、素材和镜头对不上、上游改了剧本下游全是旧的。
 
-**2. 正文就是文件，节点可以直接改。**
-每个节点的正文有自己的**形态**（纯文本 / 列表 / 表格 / 矩阵），写回文件时保持这个形态——不是把一个 markdown 文件当字符串硬改，而是按小节、按表格行精确落盘，改之前自动备份。
+片厂把这些收进**一张工序图**：每一步是一张卡，卡上写着这一步的指令、产物、读谁的数据，卡之间的连线就是依赖。改上游，下游自动标 ⚠ 过期；卡上的正文就地编辑——是表格就是表格，不是一坨富文本。
 
-**3. 过期是算出来的，不是记出来的。**
-每个节点有内容指纹；上游一变，下游立刻变成 ⚠ 过期。人只需要回答一个问题："这一步的哪句话受影响了？" 处理完对齐一次，标记消失。
-
-> 这三条之外还有两块：**素材库**（按项目归档，人物卡全局复用）和**剪辑节点**（把设计好的镜装配成片）。
+它**不是**模型，也**不是**修图软件，是一张把事情按顺序钉住的工作台。
 
 ---
 
-## 一张图
+## 安装
 
-```mermaid
-flowchart LR
-    A["① 设计故事<br/>人物 · 世界观 · 事实层"] --> B["② 写剧本"]
-    B --> C["③ 分镜脚本<br/>一行一个镜"]
-    C --> D["④ 音频提示词<br/>按说话人连读"]
-    C --> E["⑤ 视频提示词<br/>按生成单元"]
-    D --> F["⑥ 生成<br/>配音 · 画面"]
-    E --> F
-    F --> G["⑦ 剪辑<br/>装配 · 微调 · 出片"]
-    G --> H["成片 mp4 / EDL"]
-    C -. "改了哪一行" .-> G
-    style G fill:#2b3a52,stroke:#6aa8ff,color:#fff
-```
+**环境**：Windows 10/11；Node 18+；一份 DeepSeek Harness（片厂是它的插件，仓库不带 DSH 运行时）。数据全部落在 `%LOCALAPPDATA%\FilmFlow`，程序目录只读。
 
-左边那条竖线是**依赖关系**：上游改动会一路标黄下来。右边 `⑦ 剪辑` 是后加的：它不归 AI 管，是一个纯粹的合成工具。
-
----
-
-## 功能
-
-| 模块 | 能做什么 |
-|---|---|
-| **工序画布** | 可缩放平移的树；节点正文就地编辑；表格 / 列表 / 多栏矩阵三种形态；`＋` 按规则加子节点；拖拽重排；撤回/恢复 |
-| **依赖与过期** | 声明 `dependsOn`，算内容指纹；上游一变下游标 ⚠；一键对齐；变更留痕（`changes.jsonl` + 备份） |
-| **生成** | 分镜行 → 生成单元（一单元可覆盖多镜，受模型最短时长约束）；每个单元可填提示词、挂参考图、设模型/分辨率/画幅；后台任务 + 进度 + 取消 |
-| **参考素材** | 元素（人物/场景/道具）绑定参考图；一个单元里自动编号 `@图片1` 并写进提示词；跨片引用自动拷贝 |
-| **素材库** | 按项目分文件夹；采用 / 废弃；全局**人物卡**（身份/外貌/服装/性格/参考图/音色），跨片复用 |
-| **剪辑** | 画布上的一个节点：导入分镜 → 轨道（V1/A1）→ 播放头即选中 → 拖动移动 / 双击分割 / 复制粘贴 / `Backspace` 删除 / `+ 添素材`（本地或素材库）→ 出片（可停止、增量缓存）→ 导 EDL |
-| **给 AI 的工具** | 16 把（读图、读节点、写正文、提案确认、同步、分组、素材、检索…），全部走同一套护栏：改内容先提案，人点确认才落盘（另有一把直接写文件的工具被闸死，调用即报错） |
-| **判据库** | 构图 / 光 / 色 / 调度 / 切点与时长 / 范例对照，写进提示词前先过一遍 |
-
-### 它长这样
-
-![节点库：49 个节点模板 · 13 套预设](docs/screenshots/node-library.png)
-
-*节点库 —— 每一格是一张"工序卡"的模板：它是什么形态（列表 / 文本 / 表格 / 矩阵）、用来干什么、怎么用。
-新建一部片时挑一套预设当骨架，成品就是上面那张图的样子。*
-
----
-
-## 快速开始
-
-### 你需要
-
-- **DeepSeek Harness（DSH）** —— 片厂是它的一个插件，对话、输入框、工具卡片、模型设置全部用 DSH 官方那一套；
-- 一个模型 API Key（默认走火山方舟的 Seedance / Seedream，也可以配别家）；
-- 想做成安装包的话再加 Node 18+ 和 Electron。
-
-### 方式 A：作为 DSH 插件
+### 方式 A：桌面程序（Electron 壳，可打包成免安装 exe）
 
 ```bash
-git clone <this repo> ~/filmflow-src
-cd ~/filmflow-src/plugin
-node tools/build-profile.mjs      # 生成 filmflow.patch.yml（组合叠加层）
-```
+git clone https://github.com/Georgelemon1/filmflow && cd filmflow
 
-然后把 `~/filmflow-src/plugin` 这个目录配成 DSH 的插件目录，按 DSH 的 profile 机制加载叠加层，用 `filmflow` profile 启动。
-
-片库根目录由环境变量 `FILMFLOW_ROOTS` 指定（多个用 `;` 分隔），不设就默认 `~/filmflow`。
-
-### 方式 B：桌面壳（打包成 exe）
-
-```bash
+# 1) 准备 DSH 运行时：把一份能用的 DSH 安装里的 node_modules 拷到 desktop/runtime/
+# 2) 构建与运行
 cd desktop
-npm i
-# 需要一份 DSH 独立运行时装在 ../standalone（本仓库不带，体积大且与机器相关）
-npm start
-npx electron-builder --win portable --x64 --config electron-builder.yml
+npm install
+npm start                                                                # 开发运行
+npx electron-builder --win portable --x64 --config electron-builder.yml  # 出便携版
 ```
 
-数据全部落在 `%LOCALAPPDATA%\FilmFlow`（片子、会话、凭据），**程序目录只读**。
+打出来的 exe 双击即用：便携版首次启动会把 `runtime.7z` 解到 `%LOCALAPPDATA%\FilmFlow\runtime`，然后在 `127.0.0.1:3210` 拉起本地服务并开窗。
 
-### 关于 Key
+### 方式 B：只作为 DSH 插件
 
-**仓库里没有任何 API Key**。Key 从环境变量 / DSH 的凭据存储读取（`ARK_API_KEY`、`SPEECH_API_KEY` 等），每台机器填自己的。`docs/` 里的接口文档只写占位符 `<你的 Key>`。
+> 详细图文步骤见 [docs/TUTORIAL.md](docs/TUTORIAL.md)。
+
+```bash
+cd plugin
+node tools/build-profile.mjs     # 生成 filmflow.patch.yml（组合叠加层）
+# 再叠加到 filmflow profile 上启动（profile 的创建按 DSH 文档；build-profile.mjs 顶部注释有完整做法）：
+dsh --profile filmflow --patch <仓库路径>/plugin/filmflow.patch.yml
+```
+
+片库根目录由 `FILMFLOW_ROOTS` 指定（多个用 `;` 分隔）；桌面版默认 `%LOCALAPPDATA%\FilmFlow\films`。
+
+### 配置 Key
+
+首次启动后，在 `%LOCALAPPDATA%\FilmFlow\dsh-home\.credentials.yaml` 里写自己的 key：
+
+```yaml
+refs:
+  DEEPSEEK_API_KEY: sk-…    # 对话（也可以在 DSH 的「设置 → 模型」里填）
+  ARK_API_KEY: ark-…        # 出片：Seedream 出图 / Seedance 出视频 / Seed Audio 1.5 出音频
+```
+
+key 在每次生成时现读，改完不必重启。**没有 `ARK_API_KEY` 能画图、能调提示词，但点不出片。**
+
+---
+
+## 用起来
+
+1. **新建片子** → 挑一套预设（对白悬疑片 / 广告片 / 空白等），画布上就有了骨架。
+2. **点卡片改正文**：表格是表格、列表是列表，改完自动存回文件（改动前留备份）。
+3. **＋ 加节点**：菜单只列规则允许的子类型；上游改动后下游标 ⚠ 过期，处理完点对齐。
+4. **出片**：分镜表里的「行 / 组」→ 生成单元 → 填提示词、挂参考图 → 点 ▶ 生成（图 / 视频 / 音频）。
+5. **剪辑（可选）**：在「分镜脚本」节点的 ＋ 菜单里开「剪辑节点」→ 导入分镜 → 排轨道 → 出片 / 导 EDL。
+
+> 角色卡（身份 / 外貌 / 服装 / 性格 / 参考图 / 音色）是全局的，跨片复用；结构固定，不能改成别的节点。
+> 生成只能由人点按钮发起，AI 只写提示词和参数——这条在插件里是硬约束。
+
+---
+
+## 数据在哪
+
+| 内容 | 位置 |
+|---|---|
+| 片子（每部一个目录，声明在 `.film/project.json`） | `%LOCALAPPDATA%\FilmFlow\films`，或 `FILMFLOW_ROOTS` |
+| 会话、密钥、日志、任务 | `%LOCALAPPDATA%\FilmFlow` |
+| 参考图、角色库 | 片目录内 + `%LOCALAPPDATA%\FilmFlow\library` |
+
+仓库里**没有**任何片子数据、素材和 API Key。
 
 ---
 
 ## 仓库结构
 
 ```
-plugin/
-  index.js            宿主半边：34 条 /filmflow/* 路由 + 给 AI 的工具
-  client-plugin/      浏览器半边：画布、素材库、人物卡、剪辑节点
-  host/               子模块：媒体生成、音频、模板、判据、剪辑渲染器
-  docs/               给用户看的文档 + 判据库（craft/）+ 模型接口速查
-  guides/             各模型的提示词写法
-  tools/              自检与生成脚本（改完代码跑一遍）
-  CONSTITUTION.md     这个产品的"宪法"：AI 助手在这个工作台里的行为边界
-desktop/              Electron 壳（打包成 exe 用）
-docs/                 教程与截图
+plugin/            片厂本体（DSH 插件）
+  index.js         宿主：/filmflow/* 路由 + 给 AI 的工具
+  client-plugin/   浏览器：工序画布、素材库、角色卡、剪辑节点
+  host/            子模块：媒体生成、音频、模板、剪辑渲染
+  docs/ guides/    文档、判据库、各模型提示词写法
+  CONSTITUTION.md  AI 助手在这个工作台里的行为边界
+  skills/          随插件分发的 agent skill（如 Seed Audio 1.5 提示词优化）
+  tools/           自检与维护脚本
+desktop/           Electron 壳（打包 exe 用）
+docs/              教程与截图
 ```
-
-### 改完代码跑这些
-
-```bash
-cd plugin
-node tools/selftest.mjs        # 宿主：路由、解析、写回、依赖、过期、工具
-node tools/check-rate.mjs      # 语速算法只有一处
-node tools/check-craft.mjs docs/craft
-node tools/check-rule-names.mjs
-```
-
-> 这些守卫里有一部分断言是照"片库里有某几部片"写的（作者本机的夹具），换一台机器跑可能报红的只是那几条环境断言，不是功能坏了。
-
----
-
-## 数据与隐私
-
-- **不含任何影片数据**：仓库里只有程序。你的片子、素材、会话都在你自己的片库目录和 `%LOCALAPPDATA%\FilmFlow` 里。
-- **不含任何密钥**：Key 由环境变量或宿主的凭据存储提供。
-- **改动前备份**：所有写回都会先留一份备份（`backups/`），变更另记 `changes.jsonl`。
-- 片库根目录可配（`FILMFLOW_ROOTS`），默认 `~/filmflow`。
 
 ---
 
@@ -170,12 +111,13 @@ node tools/check-rule-names.mjs
 
 早期版本，一个人自用中，接口和界面都还会改。
 
-已经跑通的：工序树 / 就地编辑 / 过期追踪 / 生成单元 / 参考素材 / 人物卡 / 剪辑（导入→编辑→出片→EDL）。
-
-还没做：字幕轨、音频轨自动对齐、转场与多轨、竖版批量导出。剪辑的定位是**合成工具**——真要逐帧精剪，导 EDL 进 Resolve / Premiere。
+**已跑通**：工序树 / 就地编辑 / 过期追踪 / 生成单元 / 参考素材 / 角色库 / 音频生成 / 剪辑（导入→编辑→出片→EDL）。
+**还没做**：字幕轨、音频轨自动对齐、转场与多轨、竖版批量导出——真要逐帧精剪，导 EDL 进 Resolve / Premiere。
 
 ---
 
 ## 许可
 
-MIT。文档里引用的模型接口与提示词写法只作参考，各家模型的授权以官方为准。
+MIT。文档里引用的模型接口与提示词写法只作参考，各家模型的授权与计费以官方为准。
+
+
