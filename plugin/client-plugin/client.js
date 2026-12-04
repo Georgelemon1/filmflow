@@ -1616,11 +1616,12 @@ function cardProject(card) {
 .ff-stage.pannable{cursor:grab}
 .ff-stage.pannable.drag{cursor:grabbing}
 .ff-world{position:absolute;left:0;top:0;transform-origin:0 0;padding:32px;
-  /* 2026-12-04（用户：「拖拽、缩放速度都很慢」）：画布是靠改 world 的 transform 平移缩放的，
-     但它原来**没有提升成独立图层** ⇒ Chromium 每改一次 transform 就把里面 5900 多个元素
-     （58 个节点 + 601 条导线）整片重画。实测同一段拖拽：不提升 116–256ms/帧，
-     提升后 33–39ms/帧（见 项目导读 §14「画布拖拽慢」）。will-change 不改变布局尺寸，安全。 */
-  will-change:transform}
+  /* 2026-12-04：**刻意不写常驻 will-change**。
+   * 写过的原因：不提升图层时，每次改 transform 都会把 5900 多个元素整片重画
+   * （实测 117–198ms/帧 = 4–8fps）。但常驻提升是**拿清晰度换速度**：图层只按某一档缩放
+   * 栅格化一次，之后纯贴图缩放，放大超过那档就发糊（用户当天就报「缩放清晰度有问题」）。
+   * 现在由 JS 在交互期间临时加、停手 180ms 后撤掉并强制重栅格（见 applyView / promoteWorld）。 */
+  }
 
 /* ── 树 + 导线 ────────────────────────────────────────────────────────
  *
@@ -3220,8 +3221,32 @@ let FIT_ROOT = '';
 				await structure({ type: "delete", key: SEL.key });
 			});
 
-			/** 视图落地。 */
+			/**
+			 * 视图落地。
+			 *
+			 * ★ 2026-12-04（用户：「缩放不同大小时的清晰度有点问题」）：
+			 * 上一次为了治拖拽卡顿，给 `.ff-world` 加了**常驻** `will-change:transform`，
+			 * 那是拿清晰度换速度 —— 图层被提升后会**按某一档缩放栅格化一次**，之后只做贴图缩放，
+			 * 所以放大到超过初始栅格就发糊，缩小时又会把大图糊着往下压。
+			 *
+			 * 现在的做法（业界常用）：
+			 *   · **只在交互期间**提升图层（拖拽/缩放时帧率不掉）；
+			 *   · 松手/滚轮停下来 ~180ms 后，撤掉提升并强制重排 ⇒ 合成器按**当前缩放重新栅格化**，
+			 *     静态画面恢复清晰。
+			 */
+			let rasterTimer = 0;
+			const promoteWorld = () => {
+				if (world.style.willChange !== "transform") world.style.willChange = "transform";
+				if (rasterTimer) { clearTimeout(rasterTimer); rasterTimer = 0; }
+				rasterTimer = setTimeout(() => {
+					rasterTimer = 0;
+					world.style.willChange = "auto";
+					/* 读一次 offsetWidth = 强制同步布局，逼合成器丢掉旧栅格、按现缩放重建 */
+					void world.offsetWidth;
+				}, 180);
+			};
 			function applyView() {
+				promoteWorld();
 				world.style.transform = "translate(" + VIEW.x + "px," + VIEW.y + "px) scale(" + VIEW.s + ")";
 			}
 
