@@ -74,6 +74,7 @@ import {
   canAddUnder,
   childrenWarnings,
   templateIdOf,
+  containerOnlyParentOf,
   OPTIONAL_DEP_ROLES,
 } from './host/node-rules.js';
 import { defaultProject } from './host/default-project.js';
@@ -903,13 +904,15 @@ export function migrateStructure(root, opts) {
  * 顶层能建哪些模板（R57）。
  *
  * 和「某个节点的下位白名单」分开：顶层没有父模板，只能按**角色法定**算，
- * 再排掉"有主节点"的身份模板 —— 身份/性格/外貌/服装/人物·单人/单品
+ * 再排掉"有主节点"的身份模板 —— 身份/性格/外貌/服装/单个角色/单品
  * 悬空在项目顶层没有意义（画布也不支持跨层移动，建了也挪不回去）。
  */
 function rootCanAddTemplates(templates) {
   const list = Array.isArray(templates) ? templates : [];
   return list
     .filter((t) => checkPlacement(roleOfTemplate(t), 'root').ok)
+    /* 容器专属（2026-12-07）：单个角色/单个场景/单个道具/单套画风 只在各自容器里建 */
+    .filter((t) => !containerOnlyParentOf(String(t && t.id)))
     .filter((t) => {
       const info = identityOfTemplate({ id: String(t && t.id) });
       return !(info && Array.isArray(info.masters) && info.masters.length);
@@ -936,6 +939,26 @@ function placementIssue(stages, templates, tplId, at, selfTitle) {
   const atKey = String(at || '');
   const loc = atKey ? locateNodeLoose(stages, atKey) : null;
   if (atKey && !loc) return { ok: false, error: '没有这个父节点：' + atKey };
+
+  /*
+   * 容器专属（2026-12-07 用户）：「这种具体代表元素主体的节点，必须或者说只能
+   * 建立在容器节点下面」。菜单里已经不出现，这里给一句能照着做的报错。
+   */
+  const mustUnder = containerOnlyParentOf(id);
+  if (mustUnder) {
+    const parentTplId = loc ? String((loc.node && loc.node.template) || templateIdOf(loc.node, list) || '') : '';
+    if (!loc || parentTplId !== mustUnder) {
+      const pTpl = list.find((t) => String(t.id) === mustUnder);
+      const pName = String((pTpl && pTpl.title) || mustUnder);
+      const now = loc
+        ? '现在挂在「' + String((loc.node && loc.node.title) || '') + '」下面'
+        : '现在建在项目顶层';
+      return {
+        ok: false,
+        error: '「' + String((tpl && tpl.title) || id) + '」只能建在「' + pName + '」下面（' + now + '）',
+      };
+    }
+  }
 
   const tplRole = roleOfTemplate(tpl);
   const entries = roleEntriesOf(stages);
@@ -971,7 +994,7 @@ function placementIssue(stages, templates, tplId, at, selfTitle) {
   const ip = checkIdentityPlacement(selfId, parentId, !!loc, loc ? String(loc.node?.title || '') : '');
   /*
    * 例外（2026-11-05 D39）：子模板 `usableUnder` 显式点名了这个父模板 → 跳过身份层。
-   * 否则「图片节点」这类**没有身份**的节点永远挂不到「人物·单人」下面。
+   * 否则「图片节点」这类**没有身份**的节点永远挂不到「单个角色」下面。
    */
   const declaredUnderTpl = Array.isArray(tpl?.usableUnder) ? tpl.usableUnder.map(String) : [];
   const parentTplId = loc ? String(loc.node?.template || '') : '';
@@ -3502,12 +3525,12 @@ function structureOp(root, op) {
 
     // 标题：显式给 > 模板默认标题
     /*
-     * 人物·单人：**标题就是人名**（2026-10-30 用户：名字要填在人物节点里，不要另起一个
-     * 看起来像节点的东西）。没给标题时不要用模板名「人物·单人」当标题 —— 那看着像占位符，
+     * 单个角色：**标题就是人名**（2026-10-30 用户：名字要填在人物节点里，不要另起一个
+     * 看起来像节点的东西）。没给标题时不要用模板名「单个角色」当标题 —— 那看着像占位符，
      * 用户还得再改一次；这里直接给一个一眼就知道要改的占位。
      */
     /*
-     * 人物·单人：标题**完全留空**（2026-11-02 用户：「不应该有一个叫做人名节点的节点，
+     * 单个角色：标题**完全留空**（2026-11-02 用户：「不应该有一个叫做人名节点的节点，
      * 点人物节点的加号，下游自动新建一个看起来完全空白的节点，里面只填人物名字」）。
      * 空白标题 = 空白框，画布会立刻进入改名状态让人填名字。
      */
@@ -3635,7 +3658,7 @@ function structureOp(root, op) {
      *
      * 规矩：图片节点建出来就带三样 —— media.lookKey（引用哪个画风）、media.stylePrompt（画风口径
      * 的**快照**，方便看/改）、dependsOn←画风节点（连线 + 过期传播）。
-     * 画风怎么认：全片只有一个「画风·单个」就用它；有多个就不填（多套画风的片子要显式指定）。
+     * 画风怎么认：全片只有一个「单套画风」就用它；有多个就不填（多套画风的片子要显式指定）。
      * 口径从画风节点的产物文件里取第一行正文（那行就是"媒介+画风+色调+质感"）。
      */
     if (String(node.kind || '') === 'media' && String(node.media?.type || '') === 'image') {
@@ -3998,7 +4021,7 @@ function structureOp(root, op) {
     /*
      * 引用了画风就把它连进依赖（画布上会长出一条线，且画风一改这里就标过期）：
      *   · 显式给了 lookKey 就用它；
-     *   · 没给但全片只有一个「画风·单个」⇒ 自动认它（多套画风的片子必须显式指定）。
+     *   · 没给但全片只有一个「单套画风」⇒ 自动认它（多套画风的片子必须显式指定）。
      */
     let lookKey = String(f.lookKey || media.lookKey || '');
     if (!lookKey) {
@@ -5974,12 +5997,12 @@ function lintUnitPrompt(raw) {
  * 用户 2026-11-06：画风是**每个单元都要带**的东西，不能指望提示词里写死。
  */
 /**
- * 一套画风的"口径"在哪（2026-12-02：画风·单个 → [口径, 参考图]）。
- * 新结构：口径在子节点 look-text 的 md 里；老结构：还在画风·单个自己的 md —— 两种都认。
+ * 一套画风的"口径"在哪（2026-12-02：单套画风 → [口径, 参考图]）。
+ * 新结构：口径在子节点 look-text 的 md 里；老结构：还在单套画风自己的 md —— 两种都认。
  */
 /**
  * 全片所有画风（2026-12-02 用户：「表格里的画风列没意义了，画风文字应该像参考素材一样连过去」）。
- * 每套画风 = 画风·单个节点 + 它的「口径」子节点（正文在自己的 md 里）。
+ * 每套画风 = 单套画风节点 + 它的「口径」子节点（正文在自己的 md 里）。
  * @returns {Array<{key:string,title:string,textKey:string,text:string}>}
  */
 function lookStylesOf(root) {
@@ -6698,7 +6721,7 @@ function linkNodesOf(root, units) {
        */
       /*
        * 画风连线（2026-12-02 用户：画风文字像参考素材一样，一根线连到用到它的地方）。
-       * 起点 = 「口径」子节点（没有就退回画风·单个），终点 = 用到这套画风的生成单元行。
+       * 起点 = 「口径」子节点（没有就退回单套画风），终点 = 用到这套画风的生成单元行。
        * 绑定：refs 元素（kind=look）的 shots 命中单元 covers；shots 为空 ⇒ 全片都用它。
        */
       try {
@@ -6892,7 +6915,7 @@ function seedLookElements(root) {
        *
        * 现场：分镜重做过一次、镜号全变了 ⇒ 旧的画风元素一条镜都不覆盖（gap 里全是新镜号）；
        * 它的名字是「赛博朋克动漫」，画风列文字是「赛博朋克动漫插画风…」—— 差三个字没认上
-       * ⇒ 又建了一个画风元素，连带长出一个重复的「画风·单个」节点 + 空参考图。
+       * ⇒ 又建了一个画风元素，连带长出一个重复的「单套画风」节点 + 空参考图。
        * 删掉那个节点也没用：下一次 state 又按同一条画风文字播回来 ✗
        *
        * 规矩：一部片通常只有**一套**画风。库里只有一条画风元素时直接复用它（只补镜号）；
@@ -8183,7 +8206,7 @@ function ensureImageNodes(root) {
     return '';
   };
   for (const el of refs.elements || []) {
-    /* 画风也是元素（2026-11-06 用户定）：容器 → 画风·单个 → 画风参考图 */
+    /* 画风也是元素（2026-11-06 用户定）：容器 → 单套画风 → 画风参考图 */
     const kind = CONTAINER[String(el.kind || '')] ? String(el.kind) : 'person';
     if (!kind) continue;
     let subj = elementNodeKey(root, el, idx);
@@ -8471,7 +8494,7 @@ function applyLookTexts(root, stages) {
         if (el) {
           const txt = lookTextOf(root, el);
           /*
-           * 2026-12-02：口径搬到子节点「口径」（look-text）里 —— 容器（画风·单个）正文留空，
+           * 2026-12-02：口径搬到子节点「口径」（look-text）里 —— 容器（单套画风）正文留空，
            * 文本只写到口径节点；老片没有口径子节点时才回落到容器本身。
            */
           const kid = (n.children || []).find((c) => c && String(c.template || '') === 'look-text');
@@ -15591,21 +15614,25 @@ function migrateProjectOnce(root) {
               trace('[结构] ' + JSON.stringify({ op: body?.op?.type, key: r.key, ok: r.ok }));
               sendJson(res, 200, r);
               /*
-               * ★ 结构改动也要叫醒 agent（用户 2026-10-22：「人物名字改了后其他层没有同步」）。
+               * ★ 结构改动是否叫醒 agent（2026-10-22 起叫醒，2026-12-07 收窄）。
                *
-               * 改正文早就会叫醒（/filmflow/edit 里的 autoWake），但改**名字**走的是这个路由 ——
-               * 于是下游节点变成了"过期"，却**没人去改**。现在补上：
-               *   · renameSection（改文件里的小节标题）=> 一定要叫
-               *   · 其它结构操作（增删移/改名）=> 也叫
-               * changed === false（"名字没变"这种）不叫。
+               * 2026-10-22 的起因：「人物名字改了后其他层没有同步」——所以**改名**必须叫醒。
+               * 2026-12-07 用户：「在新建的空项目里随便新增又删除了几个节点，Agent 就收到一大堆指令。」
+               * 增删节点只是搭骨架，没有任何内容需要跟着改 ⇒ **不叫醒**。
+               *
+               * 现在的口径：
+               *   · 改名（rename / 改文件里的小节标题 renameSection）⇒ 叫
+               *   · 建「单个角色」空节点 ⇒ 叫（这是刻意的触发点：等名字填进去，见下面 hint）
+               *   · 增 / 删 / 移动 / 展开 / 剪辑开关 ⇒ 不叫
                */
               try {
                 const opType = String(body?.op?.type || '');
+                const template = String(body?.op?.template || '');
+                const emptyPersonNode = opType === 'add' && template === 'character-one';
                 const meaningful = r && r.ok !== false && r.changed !== false
-                  && ['renameSection', 'rename', 'delete', 'add', 'move', 'expand'].includes(opType);
+                  && (opType === 'renameSection' || opType === 'rename' || emptyPersonNode);
                 if (meaningful) {
                   const p0 = buildProject(root);
-                  const template = String(body?.op?.template || '');
                   const what = opType === 'renameSection'
                     ? '「' + String(r.before || '') + '」改名为「' + String(r.title || '') + '」（' + String(r.src || '') + '）'
                     : ('结构变更：' + opType + (template ? '（模板 ' + template + '）' : ''));
@@ -16619,7 +16646,7 @@ const pBool = (desc) => ({ type: 'boolean', description: desc });
           }
         }
         /*
-         * 主体节点（人物/场景/道具/画风·单个）**能不能绑图**，看它下面有没有图片节点。
+         * 主体节点（人物/场景/道具/单套画风）**能不能绑图**，看它下面有没有图片节点。
          * 没有的话 agent 以前会说"没有挂载位置"——那其实是个明确动作：给它建一个。
          */
         if (/^(character-one|scene-one|prop-one|look-one)$/.test(String(n.template || ''))) {
@@ -16683,7 +16710,7 @@ const pBool = (desc) => ({ type: 'boolean', description: desc });
       L.push('  正文 有（N 字）/ 无           = 它的源文件里**有没有内容** ← 判断"这一步做完没有"看这个');
       L.push('  图 N 张 / 图 空               = **图片节点里已经绑了几张图**（图本身你看不到，但填没填这里说了算）');
       L.push('  成片 有 / 还没有              = 媒体节点里有没有生成/上传好的成品（音频、视频也在这里）');
-      L.push('  配图节点 有 / 无              = 人物/场景/道具/画风·单个下面**有没有图片节点**（没有就先建一个再绑图）');
+      L.push('  配图节点 有 / 无              = 人物/场景/道具/单套画风下面**有没有图片节点**（没有就先建一个再绑图）');
       L.push('  ⚠过期                        = 上游被改过，内容**可能**对不上 → **去看一眼**，不一定要改');
       L.push('  未同步                        = 从没跟上游对齐过');
       L.push('  ⚠规则过期                    = 这个节点的**指令**（doctrine）不是模板最新版；');
@@ -17590,7 +17617,7 @@ const pBool = (desc) => ({ type: 'boolean', description: desc });
           '· `stylePrompt`（风格提示词）= 画风口径，画风 / 色调 / 质感全写这一栏，' +
           '它会被拼在画面描述**前面**，并且宿主会把 `lookKey` 指向的画风节点绑的参考图自动带进模型；',
           '· `prompt` = 只管画面（主体、动作、构图），**不要再重复风格词**。',
-          '不传 `lookKey` 时：全片只有一个「画风·单个」就自动认它，多套画风必须显式指定 key。',
+          '不传 `lookKey` 时：全片只有一个「单套画风」就自动认它，多套画风必须显式指定 key。',
           '风格词从画风节点同步（节点正文就是口径），别自己另编一套。',
         ].join('\n'),
         parameters: params(
@@ -17599,7 +17626,7 @@ const pBool = (desc) => ({ type: 'boolean', description: desc });
             node: pStr('媒体节点的编号 / key / 标题'),
             prompt: pStr('要写进去的提示词（完整、可直接发给模型）；图片节点这里只写画面，不写风格'),
             stylePrompt: pStr('图片节点专用：风格口径（画风/色调/质感）。写在这里 = 生图时拼在画面描述前，并自动带画风参考图'),
-            lookKey: pStr('图片节点专用：引用哪个「画风·单个」节点（key）。不填则全片唯一画风自动认'),
+            lookKey: pStr('图片节点专用：引用哪个「单套画风」节点（key）。不填则全片唯一画风自动认'),
             model: pStr('可选：图片 seedream_5.0_pro；视频 Seedance_2.5 / seedance2.0_vision 等'),
             resolution: pStr('可选：图片 1K/2K/4K；视频 480p/720p/1080p'),
             durationSec: pNum('可选：视频时长（秒）'),
