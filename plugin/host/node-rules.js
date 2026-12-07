@@ -526,12 +526,11 @@ export function checkIdentityPlacement(self, parent, hasParent = false, parentTi
 export const TEMPLATE_CHILDREN = {
   /*
    * 事实层 = "客观世界"的容器：名册、世界规则、认知层，以及各类型的**设定件**。
-   * 科幻/战争/奇幻/喜剧四个包都把设定件放在事实层下（审计抓到过），
+   * 2026-12-07：科幻/战争/奇幻/喜剧四个体裁包连同它们的设定件一起删了（用户：从来没用过），
    * 场景/道具是旧模板，同样属于"世界的客观信息"，允许挂进来。
    */
   facts: [
     'character', 'worldview', 'cognition',
-    'scifi-setting', 'factions', 'power-system', 'comedy-beat',
     'scene', 'props', 'blank',
   ],
   character: ['character-one'],
@@ -551,7 +550,6 @@ export const TEMPLATE_CHILDREN = {
    */
   script: [
     'character', 'worldview', 'cognition',
-    'scifi-setting', 'factions', 'power-system', 'comedy-beat',
     'scene', 'props',
     /* 大纲（2026-11-12 用户定）：挂在剧本下面，只描述剧本结构 —— 派生视图，只读，不参与创作 */
     'outline',

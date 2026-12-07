@@ -11,8 +11,8 @@
     },
     {
       "id": "suspense",
-      "title": "悬疑片",
-      "note": "人物（身份/性格/外貌/服装）+ 世界观 + 认知层；视觉设定；元素抽取；分镜到生成。",
+      "title": "叙事片（通用骨架）",
+      "note": "剧本 → 分镜脚本 → 生成视频。人物/场景/道具/设定按需从 ＋ 里加。",
       "tree": [
         {
           "t": "script",
@@ -24,25 +24,31 @@
                   "t": "character-one",
                   "children": [
                     {
-                      "t": "identity"
+                      "t": "identity",
+                      "children": []
                     },
                     {
-                      "t": "personality"
+                      "t": "personality",
+                      "children": []
                     },
                     {
-                      "t": "appearance"
+                      "t": "appearance",
+                      "children": []
                     },
                     {
                       "t": "costume",
                       "children": [
                         {
-                          "t": "costume-top"
+                          "t": "costume-top",
+                          "children": []
                         },
                         {
-                          "t": "costume-bottom"
+                          "t": "costume-bottom",
+                          "children": []
                         },
                         {
-                          "t": "costume-shoes"
+                          "t": "costume-shoes",
+                          "children": []
                         }
                       ]
                     }
@@ -51,10 +57,12 @@
               ]
             },
             {
-              "t": "worldview"
+              "t": "worldview",
+              "children": []
             },
             {
-              "t": "cognition"
+              "t": "cognition",
+              "children": []
             }
           ]
         },
@@ -62,411 +70,8 @@
           "t": "storyboard",
           "deps": [
             "剧本"
-          ]
-        },
-        {
-          "t": "video-gen",
-          "deps": [
-            "分镜脚本",
-            "外貌",
-            "上装",
-            "下装",
-            "鞋"
-          ]
-        }
-      ]
-    },
-    {
-      "id": "scifi",
-      "title": "科幻片",
-      "note": "悬疑同骨架，剧本下加「科幻设定」（规则/边界/例外/术语）。",
-      "tree": [
-        {
-          "t": "script",
-          "children": [
-            {
-              "t": "character",
-              "children": [
-                {
-                  "t": "character-one",
-                  "children": [
-                    {
-                      "t": "identity"
-                    },
-                    {
-                      "t": "personality"
-                    },
-                    {
-                      "t": "appearance"
-                    },
-                    {
-                      "t": "costume",
-                      "children": [
-                        {
-                          "t": "costume-top"
-                        },
-                        {
-                          "t": "costume-bottom"
-                        },
-                        {
-                          "t": "costume-shoes"
-                        }
-                      ]
-                    }
-                  ]
-                }
-              ]
-            },
-            {
-              "t": "worldview"
-            },
-            {
-              "t": "scifi-setting"
-            }
-          ]
-        },
-        {
-          "t": "storyboard",
-          "deps": [
-            "剧本"
-          ]
-        },
-        {
-          "t": "video-gen",
-          "deps": [
-            "分镜脚本",
-            "外貌",
-            "上装",
-            "下装",
-            "鞋"
-          ]
-        }
-      ]
-    },
-    {
-      "id": "drama",
-      "title": "文艺片",
-      "note": "情绪与意象优先：人物 + 世界观 + 主题与意象；情绪曲线提前。",
-      "tree": [
-        {
-          "t": "script",
-          "children": [
-            {
-              "t": "character",
-              "children": [
-                {
-                  "t": "character-one",
-                  "children": [
-                    {
-                      "t": "identity"
-                    },
-                    {
-                      "t": "personality"
-                    },
-                    {
-                      "t": "appearance"
-                    },
-                    {
-                      "t": "costume",
-                      "children": [
-                        {
-                          "t": "costume-top"
-                        },
-                        {
-                          "t": "costume-bottom"
-                        },
-                        {
-                          "t": "costume-shoes"
-                        }
-                      ]
-                    }
-                  ]
-                }
-              ]
-            },
-            {
-              "t": "worldview"
-            }
-          ]
-        },
-        {
-          "t": "storyboard",
-          "deps": [
-            "剧本"
-          ]
-        },
-        {
-          "t": "video-gen",
-          "deps": [
-            "分镜脚本",
-            "外貌",
-            "上装",
-            "下装",
-            "鞋"
-          ]
-        }
-      ]
-    },
-    {
-      "id": "war",
-      "title": "战争片",
-      "note": "阵营与战局 + 时间线为必选；道具（武器）单独一支。",
-      "tree": [
-        {
-          "t": "script",
-          "children": [
-            {
-              "t": "character",
-              "children": [
-                {
-                  "t": "character-one",
-                  "children": [
-                    {
-                      "t": "identity"
-                    },
-                    {
-                      "t": "personality"
-                    },
-                    {
-                      "t": "appearance"
-                    },
-                    {
-                      "t": "costume",
-                      "children": [
-                        {
-                          "t": "costume-top"
-                        },
-                        {
-                          "t": "costume-bottom"
-                        },
-                        {
-                          "t": "costume-shoes"
-                        }
-                      ]
-                    }
-                  ]
-                }
-              ]
-            },
-            {
-              "t": "worldview"
-            },
-            {
-              "t": "factions"
-            }
-          ]
-        },
-        {
-          "t": "storyboard",
-          "deps": [
-            "剧本"
-          ]
-        },
-        {
-          "t": "video-gen",
-          "deps": [
-            "分镜脚本",
-            "外貌",
-            "上装",
-            "下装",
-            "鞋"
-          ]
-        }
-      ]
-    },
-    {
-      "id": "fantasy",
-      "title": "奇幻片",
-      "note": "力量体系（来源/代价/等级）为必选。",
-      "tree": [
-        {
-          "t": "script",
-          "children": [
-            {
-              "t": "character",
-              "children": [
-                {
-                  "t": "character-one",
-                  "children": [
-                    {
-                      "t": "identity"
-                    },
-                    {
-                      "t": "personality"
-                    },
-                    {
-                      "t": "appearance"
-                    },
-                    {
-                      "t": "costume",
-                      "children": [
-                        {
-                          "t": "costume-top"
-                        },
-                        {
-                          "t": "costume-bottom"
-                        },
-                        {
-                          "t": "costume-shoes"
-                        }
-                      ]
-                    }
-                  ]
-                }
-              ]
-            },
-            {
-              "t": "worldview"
-            },
-            {
-              "t": "power-system"
-            }
-          ]
-        },
-        {
-          "t": "storyboard",
-          "deps": [
-            "剧本"
-          ]
-        },
-        {
-          "t": "video-gen",
-          "deps": [
-            "分镜脚本",
-            "外貌",
-            "上装",
-            "下装",
-            "鞋"
-          ]
-        }
-      ]
-    },
-    {
-      "id": "comedy",
-      "title": "喜剧片",
-      "note": "误会与笑点表为必选：误会怎么建、什么时候爆、怎么收。",
-      "tree": [
-        {
-          "t": "script",
-          "children": [
-            {
-              "t": "character",
-              "children": [
-                {
-                  "t": "character-one",
-                  "children": [
-                    {
-                      "t": "identity"
-                    },
-                    {
-                      "t": "personality"
-                    },
-                    {
-                      "t": "appearance"
-                    },
-                    {
-                      "t": "costume",
-                      "children": [
-                        {
-                          "t": "costume-top"
-                        },
-                        {
-                          "t": "costume-bottom"
-                        },
-                        {
-                          "t": "costume-shoes"
-                        }
-                      ]
-                    }
-                  ]
-                }
-              ]
-            },
-            {
-              "t": "worldview"
-            },
-            {
-              "t": "comedy-beat"
-            }
-          ]
-        },
-        {
-          "t": "storyboard",
-          "deps": [
-            "剧本"
-          ]
-        },
-        {
-          "t": "video-gen",
-          "deps": [
-            "分镜脚本",
-            "外貌",
-            "上装",
-            "下装",
-            "鞋"
-          ]
-        }
-      ]
-    },
-    {
-      "id": "short-drama",
-      "title": "短剧",
-      "note": "项目总纲 → 人物/场景 → 分集与钩子 → 分集剧本 → 分镜 → 提示词 → 生成。",
-      "tree": [
-        {
-          "t": "project-brief"
-        },
-        {
-          "t": "drama-outline",
-          "deps": [
-            "项目总纲",
-            "人物"
-          ]
-        },
-        {
-          "t": "script",
-          "deps": [
-            "项目总纲",
-            "分集与钩子"
           ],
-          "children": [
-            {
-              "t": "character",
-              "children": [
-                {
-                  "t": "character-one",
-                  "children": [
-                    {
-                      "t": "appearance"
-                    },
-                    {
-                      "t": "personality"
-                    },
-                    {
-                      "t": "costume",
-                      "children": [
-                        {
-                          "t": "costume-top"
-                        },
-                        {
-                          "t": "costume-bottom"
-                        },
-                        {
-                          "t": "costume-shoes"
-                        }
-                      ]
-                    }
-                  ]
-                }
-              ]
-            }
-          ]
-        },
-        {
-          "t": "storyboard",
-          "deps": [
-            "剧本"
-          ]
+          "children": []
         },
         {
           "t": "video-gen",
@@ -476,87 +81,8 @@
             "上装",
             "下装",
             "鞋"
-          ]
-        }
-      ]
-    },
-    {
-      "id": "series",
-      "title": "电视剧 / 网剧",
-      "note": "季纲 → 伏笔与回收 → 人物弧线 → 分集剧本 → 分镜 → 生成。",
-      "tree": [
-        {
-          "t": "episode-outline",
-          "deps": [
-            "人物"
-          ]
-        },
-        {
-          "t": "foreshadow",
-          "deps": [
-            "季纲"
-          ]
-        },
-        {
-          "t": "script",
-          "deps": [
-            "季纲",
-            "伏笔与回收"
           ],
-          "children": [
-            {
-              "t": "character",
-              "children": [
-                {
-                  "t": "character-one",
-                  "children": [
-                    {
-                      "t": "identity"
-                    },
-                    {
-                      "t": "personality"
-                    },
-                    {
-                      "t": "appearance"
-                    },
-                    {
-                      "t": "costume",
-                      "children": [
-                        {
-                          "t": "costume-top"
-                        },
-                        {
-                          "t": "costume-bottom"
-                        },
-                        {
-                          "t": "costume-shoes"
-                        }
-                      ]
-                    }
-                  ]
-                }
-              ]
-            },
-            {
-              "t": "worldview"
-            }
-          ]
-        },
-        {
-          "t": "storyboard",
-          "deps": [
-            "剧本"
-          ]
-        },
-        {
-          "t": "video-gen",
-          "deps": [
-            "分镜脚本",
-            "外貌",
-            "上装",
-            "下装",
-            "鞋"
-          ]
+          "children": []
         }
       ]
     },
@@ -566,33 +92,29 @@
       "note": "品牌简报 → 卖点与证据 → 创意概念 → 版本矩阵 → 分镜 → 提示词 → 生成。不做字幕、不做剪辑。",
       "tree": [
         {
-          "t": "project-brief",
-          "title": "品牌简报"
-        },
-        {
           "t": "selling-points",
-          "deps": [
-            "品牌简报"
-          ]
+          "children": []
         },
         {
           "t": "creative-concept",
           "deps": [
-            "品牌简报",
             "卖点与证据"
-          ]
+          ],
+          "children": []
         },
         {
           "t": "storyboard",
           "deps": [
             "创意概念"
-          ]
+          ],
+          "children": []
         },
         {
           "t": "video-gen",
           "deps": [
             "分镜脚本"
-          ]
+          ],
+          "children": []
         }
       ]
     },
@@ -602,26 +124,30 @@
       "note": "主题与论点 → 采访对象 → 采访提纲 → 素材清单 → 解说词 → 分镜 → 生成。不挂世界观/剧本。",
       "tree": [
         {
-          "t": "topic-thesis"
+          "t": "topic-thesis",
+          "children": []
         },
         {
           "t": "interviewees",
           "deps": [
             "主题与论点"
-          ]
+          ],
+          "children": []
         },
         {
           "t": "interview-outline",
           "deps": [
             "采访对象"
-          ]
+          ],
+          "children": []
         },
         {
           "t": "footage",
           "deps": [
             "主题与论点",
             "采访对象"
-          ]
+          ],
+          "children": []
         },
         {
           "t": "script",
@@ -629,20 +155,23 @@
             "主题与论点",
             "素材清单"
           ],
-          "title": "解说词"
+          "title": "解说词",
+          "children": []
         },
         {
           "t": "storyboard",
           "deps": [
             "解说词",
             "素材清单"
-          ]
+          ],
+          "children": []
         },
         {
           "t": "video-gen",
           "deps": [
             "分镜脚本"
-          ]
+          ],
+          "children": []
         }
       ]
     },
@@ -652,33 +181,38 @@
       "note": "歌曲结构 → 视觉母题 → 卡点表 → 分镜 → 提示词 → 生成。",
       "tree": [
         {
-          "t": "song-structure"
+          "t": "song-structure",
+          "children": []
         },
         {
           "t": "visual-motif",
           "deps": [
             "歌曲结构"
-          ]
+          ],
+          "children": []
         },
         {
           "t": "beat-map",
           "deps": [
             "歌曲结构",
             "视觉母题"
-          ]
+          ],
+          "children": []
         },
         {
           "t": "storyboard",
           "deps": [
             "卡点表",
             "视觉母题"
-          ]
+          ],
+          "children": []
         },
         {
           "t": "video-gen",
           "deps": [
             "分镜脚本"
-          ]
+          ],
+          "children": []
         }
       ]
     },
@@ -688,38 +222,39 @@
       "note": "企业事实 → 受众与场合 → 结构脚本 → 解说词 → 分镜 → 生成。",
       "tree": [
         {
-          "t": "project-brief"
-        },
-        {
           "t": "facts",
-          "title": "企业事实"
+          "title": "企业事实",
+          "children": []
         },
         {
           "t": "structure-script",
           "deps": [
-            "企业事实",
-            "项目总纲"
-          ]
+            "企业事实"
+          ],
+          "children": []
         },
         {
           "t": "script",
           "deps": [
             "结构脚本"
           ],
-          "title": "解说词"
+          "title": "解说词",
+          "children": []
         },
         {
           "t": "storyboard",
           "deps": [
             "结构脚本",
             "解说词"
-          ]
+          ],
+          "children": []
         },
         {
           "t": "video-gen",
           "deps": [
             "分镜脚本"
-          ]
+          ],
+          "children": []
         }
       ]
     }
@@ -1084,227 +619,6 @@
         "kind": "text"
       },
       "doctrine": "【任务】写这一镜的提示词，然后生成视频 —— 提示词正文、模型、参数都记在**本节点**上。\n【读】分镜、画风、色彩、光影、风格、外貌、服装、场景、道具。\n【写】视频提示词/*.md（提示词正文写进本节点的提示词框，同时落这个文件）；素材库（成片挂在本节点）。\n【格式】一镜一个媒体节点；提示词四要素：机位与运动 ＋ 画面动作 ＋ 台词锚点 ＋ 结束状态。\n【规矩】只有用户能点生成；失败把厂商原文报出来；引用元素节点里的描述，不要重写。"
-    },
-    {
-      "id": "scifi-setting",
-      "title": "科幻设定",
-      "group": "story",
-      "feed": "up",
-      "shape": {
-        "kind": "list",
-        "item": "设定",
-        "fields": [
-          {
-            "key": "title",
-            "label": "术语/规则",
-            "type": "line"
-          },
-          {
-            "key": "edge",
-            "label": "边界"
-          },
-          {
-            "key": "except",
-            "label": "例外"
-          }
-        ]
-      },
-      "note": "科技规则、边界、例外、术语表。",
-      "doctrine": "【任务】写科幻设定。\n【读】世界观。\n【写】科幻设定.md。\n【格式】一条一段。\n【规矩】术语全片统一；不自洽的设定不要写。"
-    },
-    {
-      "id": "factions",
-      "title": "阵营与战局",
-      "group": "story",
-      "feed": "up",
-      "shape": {
-        "kind": "list",
-        "item": "阵营",
-        "fields": [
-          {
-            "key": "title",
-            "label": "阵营",
-            "type": "line"
-          },
-          {
-            "key": "goal",
-            "label": "目标"
-          },
-          {
-            "key": "resource",
-            "label": "资源"
-          },
-          {
-            "key": "when",
-            "label": "关键时间"
-          }
-        ]
-      },
-      "note": "谁打谁、目标、资源、时间线。",
-      "doctrine": "【任务】列阵营与战局。\n【读】世界观、时间线。\n【写】阵营与战局.md。\n【格式】一条一段。\n【规矩】每个阵营必须有目标和代价。"
-    },
-    {
-      "id": "power-system",
-      "title": "力量体系",
-      "group": "story",
-      "feed": "up",
-      "shape": {
-        "kind": "list",
-        "item": "力量",
-        "fields": [
-          {
-            "key": "title",
-            "label": "力量",
-            "type": "line"
-          },
-          {
-            "key": "from",
-            "label": "来源"
-          },
-          {
-            "key": "cost",
-            "label": "代价"
-          },
-          {
-            "key": "rank",
-            "label": "等级"
-          }
-        ]
-      },
-      "note": "来源、代价、等级。",
-      "doctrine": "【任务】写力量体系。\n【读】世界观。\n【写】力量体系.md。\n【格式】一条一段。\n【规矩】必须有代价，否则没有冲突。"
-    },
-    {
-      "id": "comedy-beat",
-      "title": "误会与笑点",
-      "group": "story",
-      "feed": "up",
-      "shape": {
-        "kind": "table",
-        "columns": [
-          {
-            "key": "mis",
-            "label": "误会"
-          },
-          {
-            "key": "set",
-            "label": "怎么建"
-          },
-          {
-            "key": "punch",
-            "label": "爆点"
-          },
-          {
-            "key": "end",
-            "label": "怎么收"
-          }
-        ]
-      },
-      "note": "误会怎么建、什么时候爆、怎么收。",
-      "doctrine": "【任务】排误会与笑点。\n【读】剧本。\n【写】误会与笑点.md。\n【格式】标准表格。\n【规矩】每个误会必须有收法，不能烂尾。"
-    },
-    {
-      "id": "project-brief",
-      "title": "项目总纲",
-      "group": "story",
-      "feed": "up",
-      "shape": {
-        "kind": "text"
-      },
-      "note": "项目总纲：品牌/产品、受众、平台、档位、一句话卖点与禁忌；广告片的品牌简报也用这一格。",
-      "doctrine": "【任务】写项目总纲。\n【读】用户给的需求。\n【写】项目总纲.md。\n【格式】受众、平台、档位、一句话卖点。\n【规矩】只能有一句话卖点。"
-    },
-    {
-      "id": "drama-outline",
-      "title": "分集与钩子",
-      "group": "story",
-      "feed": "up",
-      "shape": {
-        "kind": "table",
-        "columns": [
-          {
-            "key": "ep",
-            "label": "集",
-            "width": "56px"
-          },
-          {
-            "key": "event",
-            "label": "主事件"
-          },
-          {
-            "key": "hook",
-            "label": "钩子"
-          },
-          {
-            "key": "twist",
-            "label": "反转"
-          }
-        ]
-      },
-      "note": "一集一行：主事件、结尾钩子、反转。",
-      "doctrine": "【任务】排分集与钩子。\n【读】项目总纲、人物。\n【写】分集与钩子.md。\n【格式】标准表格，一集一行。\n【规矩】每集必须有钩子，没有钩子的集删掉或合并。"
-    },
-    {
-      "id": "episode-outline",
-      "title": "季纲",
-      "group": "story",
-      "feed": "up",
-      "shape": {
-        "kind": "table",
-        "columns": [
-          {
-            "key": "ep",
-            "label": "集",
-            "width": "56px"
-          },
-          {
-            "key": "event",
-            "label": "主事件"
-          },
-          {
-            "key": "arc",
-            "label": "人物弧"
-          },
-          {
-            "key": "hook",
-            "label": "钩子"
-          }
-        ]
-      },
-      "note": "整季总控：每集主事件、人物弧、钩子。",
-      "doctrine": "【任务】排季纲。\n【读】人物（挂在剧本下面）。\n【写】季纲.md。\n【格式】一集一行。\n【规矩】每集有钩子，整季有一条主线。"
-    },
-    {
-      "id": "foreshadow",
-      "title": "伏笔与回收",
-      "group": "story",
-      "feed": "up",
-      "shape": {
-        "kind": "table",
-        "columns": [
-          {
-            "key": "seed",
-            "label": "伏笔"
-          },
-          {
-            "key": "put",
-            "label": "埋设集",
-            "width": "72px"
-          },
-          {
-            "key": "pay",
-            "label": "回收集",
-            "width": "72px"
-          },
-          {
-            "key": "state",
-            "label": "状态",
-            "width": "64px"
-          }
-        ]
-      },
-      "note": "跨集一致性：埋在哪、收在哪、收没收。",
-      "doctrine": "【任务】维护伏笔表。\n【读】季纲、分集剧本。\n【写】伏笔与回收.md。\n【格式】标准表格。\n【规矩】每条伏笔必须有回收集，或明确标'不收'。"
     },
     {
       "id": "selling-points",
