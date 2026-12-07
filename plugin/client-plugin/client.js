@@ -1657,6 +1657,8 @@ function cardProject(card) {
 .ff-tree{display:flex;align-items:center;gap:0;position:relative}
 /* 2026-12-02 用户：「排列方式还是换回去」—— 子节点回到一列竖排（方块排列已撤销） */
 .ff-kids{position:relative;display:flex;flex-direction:column;gap:9px;padding-left:34px}
+/* 2026-12-07：根节点去掉后顶层不再有父节点 ⇒ 没有那 34px 的缩进 */
+.ff-kids.ff-top{padding-left:2px}
 /*
  * 导线层：SVG 绝对定位铺在 world 里，**不占布局空间**（否则会把整棵树挤下去）。
  * z-index 0 / 节点 1：线在节点底下穿过。
@@ -2843,9 +2845,10 @@ let FIT_ROOT = '';
 			/** 问宿主 undo/redo 各有几步；空就灰掉。 */
 			async function refreshHist() {
 				if (LOCKED) return;
-				if (!S || !S.current) return;
+				const r0 = activeRoot();
+				if (!r0) return;
 				try {
-					const j = await post("/filmflow/structure", { root: S.current, op: { type: "history" } });
+					const j = await post("/filmflow/structure", { root: r0, op: { type: "history" } });
 					btnUndo.className = "ff-btn" + (j.undo ? "" : " off");
 					btnRedo.className = "ff-btn" + (j.redo ? "" : " off");
 				} catch { /* 忽略 */ }
@@ -2855,7 +2858,7 @@ let FIT_ROOT = '';
 			let sessEl = null;
 			function closeSessions() { if (sessEl) { try { sessEl.remove(); } catch { /* 忽略 */ } sessEl = null; } }
 			async function openSessions() {
-				const rootNow = String((S && S.current) || wantRoot || "");
+				const rootNow = String(activeRoot() || "");
 				if (!rootNow) { showNote("还没选片子"); return; }
 				let cur = "", hist = [], curMeta = null;
 				try {
@@ -3400,6 +3403,30 @@ let FIT_ROOT = '';
 			stage.addEventListener("auxclick", (e) => { if (e.button === 1) e.preventDefault(); });
 			window.addEventListener("mousedown", (e) => { if (e.button === 1) e.preventDefault(); }, { passive: false });
 			stage.addEventListener("mousedown", onDown);
+			/*
+			 * 右键 = 在这里建节点（2026-12-07 用户：「去掉那个最大的节点，建立节点直接由右键发起」）。
+			 *
+			 * 根节点原来只有一个不可替代的职责：顶层 ＋（以及显示片名）。片名移到顶栏，
+			 * 顶层新建挪到这里 —— 右键空白处建顶层工序、右键某个节点建它的子节点。
+			 * 伪节点（文件里的小节）没有 key，不能挂子节点，右键它不开菜单。
+			 * 聊天卡片 / 输入框里的右键留给它们自己（复制粘贴、浏览器菜单）。
+			 */
+			stage.addEventListener("contextmenu", (ev) => {
+				if (LOCKED) return;
+				const t = ev.target;
+				if (!t || !t.closest) return;
+				if (t.closest(".ff-card") || t.closest("input, textarea, select, [contenteditable='true']")) return;
+				ev.preventDefault();
+				let parent = { nodeRole: "root" };
+				const hit = t.closest(".ff-node");
+				if (hit) {
+					const key = String((hit.dataset && hit.dataset.ffkey) || "");
+					if (!key) return;   /* 伪节点 / 剪辑节点：没有结构身份 */
+					const n = findIn(S, key);
+					if (n) parent = n;
+				}
+				void openTplMenu(stage, parent, { x: ev.clientX, y: ev.clientY });
+			});
 			stage.addEventListener("wheel", onWheel, { passive: false });
 			window.addEventListener("mousemove", onMove);
 			window.addEventListener("mouseup", onUp);
@@ -6590,7 +6617,7 @@ function openImageNodePicker(n, mode) {
 				return done;
 			}
 
-			async function openTplMenu(anchor, parent) {
+			async function openTplMenu(anchor, parent, at) {
 				closeLayer(".ff-tpl");
 				let list = TPL_CACHE;
 				if (!list || !ROLE_RULES) {
@@ -6656,12 +6683,12 @@ function openImageNodePicker(n, mode) {
 					const where = parentRole === "root" ? "项目顶层" : "「" + (parent.title || parent.key) + "」";
 					const text = [
 						"（片厂）我在 " + where + " 点了「自定义节点」，想在这里加一个新节点。",
-						"项目：" + String((S && S.current) || ""),
+						"项目：" + activeRoot(),
 						"父节点 key：" + (parent.key || "（顶层）"),
 						"请先只回一句「想建什么节点？」，然后按宪法 §九 一步一步问清楚；现有节点能干的活先建议复用，别硬造。",
 						"定下来后用 filmflow_template_save 存进模板库，并挂在这一步下面。",
 					].join("\n");
-					post("/filmflow/say", { root: S.current, text }).catch(() => { /* 叫不醒就算了，别弹错 */ });
+					post("/filmflow/say", { root: activeRoot(), text }).catch(() => { /* 叫不醒就算了，别弹错 */ });
 				});
 				menu.append(custom);
 
@@ -6681,9 +6708,8 @@ function openImageNodePicker(n, mode) {
 					const isSb = String(parent.template || "") === "storyboard";
 					const sbHit = isSb && (!q || "剪辑".includes(q) || q.includes("剪辑") || "剪辑节点".includes(q));
 					if (sbHit) {
-						const cur = (S.projects || []).find(
-							(x) => String(x.root || "").toLowerCase() === String(S.current || "").toLowerCase(),
-						) || {};
+						/* 用画布显示的那部（current），不用 S.current —— 切换项目时有延迟 */
+						const cur = (() => { try { return current(); } catch { return null; } })() || {};
 						const on = cur.clip === true;
 						const b = el("button", "ff-tpl-it", on ? "✓ 剪辑节点（已开，点一下关掉）" : "▤ 剪辑节点（时间轴）");
 						b.title = on
@@ -6713,16 +6739,23 @@ function openImageNodePicker(n, mode) {
 				renderList("");
 				search.addEventListener("input", () => renderList(search.value));
 				/*
-				 * 菜单贴在按钮旁边。但按钮是"悬停才显示"的元素 —— 取不到尺寸时
-				 * （display:none、或被合成事件触发）退回**父节点**的矩形，别把它甩到屏幕左上角。
+				 * 菜单定位：
+				 *   · 右键发起（at 给了坐标）→ 贴在鼠标位置；
+				 *   · 点 ＋ 发起 → 贴在按钮旁边。按钮是"悬停才显示"的元素，取不到尺寸时
+				 *     （display:none、或被合成事件触发）退回**父节点**的矩形，别把它甩到屏幕左上角。
 				 */
-				let r = anchor.getBoundingClientRect();
-				if (!r.width || !r.height) {
-					const host = anchor.closest(".ff-node");
-					if (host) r = host.getBoundingClientRect();
+				if (at && Number.isFinite(at.x) && Number.isFinite(at.y)) {
+					menu.style.left = Math.max(8, Math.min(at.x + 2, window.innerWidth - 250)) + "px";
+					menu.style.top = Math.max(8, Math.min(at.y + 2, window.innerHeight - 120)) + "px";
+				} else {
+					let r = anchor.getBoundingClientRect();
+					if (!r.width || !r.height) {
+						const host = anchor.closest(".ff-node");
+						if (host) r = host.getBoundingClientRect();
+					}
+					menu.style.left = Math.max(8, Math.min(r.right + 6, window.innerWidth - 250)) + "px";
+					menu.style.top = Math.max(8, Math.min(r.top, window.innerHeight - 120)) + "px";
 				}
-				menu.style.left = Math.max(8, Math.min(r.right + 6, window.innerWidth - 250)) + "px";
-				menu.style.top = Math.max(8, Math.min(r.top, window.innerHeight - 120)) + "px";
 				document.body.append(menu);
 				setTimeout(() => {
 					/*
@@ -6749,8 +6782,25 @@ function openImageNodePicker(n, mode) {
 			 * 那句话是给人看的，别翻译成"删除失败"。
 			 * @param op - 结构操作
 			 */
+			/**
+			 * 画布**正在显示**的那部片的根目录。
+			 *
+			 * ⚠ 不能用 `S.current`：它是宿主记的"当前片"，项目菜单点进来以后要等一次
+			 * `/filmflow/select` 回来才更新。中间这段时间里画布已经显示新片、`S.current`
+			 * 还是上一部 —— 这时候加节点会加进**上一部片**（2026-12-07 实测：点进空项目
+			 * 「右键测试」，右键建「空白工序」，节点落到「测试6」里）。
+			 * `current()` 按 wantRoot / 上次看的 / S.current 的顺序解析，正是画布显示的那部。
+			 */
+			function activeRoot() {
+				try {
+					const p = current();
+					if (p && p.root) return String(p.root);
+				} catch { /* 忽略 */ }
+				return String((S && S.current) || wantRoot || "");
+			}
+
 			async function structure(op) {
-				if (!S || !S.current) return;
+				if (!activeRoot()) return;
 				/*
 				 * 删除不可逆，先确认一次。
 				 *
@@ -6804,10 +6854,11 @@ function openImageNodePicker(n, mode) {
 				}, true);
 			} catch { /* 忽略 */ }
 			async function runStructure(op) {
-				if (!S || !S.current) return undefined;
+				const root0 = activeRoot();
+				if (!root0) return undefined;
 				let r;
 				try {
-					r = await post("/filmflow/structure", { root: S.current, op });
+					r = await post("/filmflow/structure", { root: root0, op });
 				} catch (e) {
 					showNote("结构没改成：" + String((e && e.message) || e));
 					return undefined;
@@ -6862,7 +6913,11 @@ function openImageNodePicker(n, mode) {
 
 			/** 在状态树里按 key / 编号找一个节点。 */
 			function findIn(state, key) {
-				const p = (state.projects || []).find((x) => x.root === state.current);
+				/* 同上：按**画布显示的那部**找，不按 S.current（切换项目时有延迟） */
+				const cur = (() => { try { return current(); } catch { return null; } })();
+				const p = (cur && cur.root)
+					? cur
+					: (state.projects || []).find((x) => x.root === state.current);
 				if (!p) return null;
 				let hit = null;
 				const walk = (n) => {
@@ -7213,6 +7268,19 @@ function openImageNodePicker(n, mode) {
 				if (top) {
 					const rootNode = top.querySelector(":scope > .ff-node");
 					if (rootNode) walk(top);
+					else {
+						/*
+						 * ★ 2026-12-07 根节点去掉后：顶层不再有"总节点"，每道工序自己是一棵树。
+						 * 逐棵走一遍，画各自的父子连线；工序之间不再有总节点出来的那根线。
+						 */
+						const col0 = top.querySelector(":scope > .ff-kids");
+						if (col0) {
+							for (const c of col0.children) {
+								if (!c || c.tagName !== "DIV") continue;
+								try { walk(c); } catch { /* 一棵画失败不影响别的 */ }
+							}
+						}
+					}
 				/* 表格已由 placeRight 摆到最右，它自己的子节点（音频/视频提示词）要单独走一遍 */
 				try {
 					const tblEl = world.querySelector(".ff-node.tbl");
@@ -7431,18 +7499,36 @@ function openImageNodePicker(n, mode) {
 				const p = current();
 				if (!p) {
 					world.innerHTML = "";
+					try { meta.textContent = ""; } catch { /* 忽略 */ }
 					const z = el("div", "ff-empty", "还没有片子。\n在 " + (S && S.roots || []).join("、") + " 下建一部，再点刷新。");
 					z.style.whiteSpace = "pre-wrap";
 					world.append(z);
 					return;
 				}
+				/* 片名：根节点去掉后，顶栏 meta 是唯一常显片名的地方（2026-12-07） */
+				try {
+					meta.textContent = String(p.title || "");
+					meta.title = String(p.title || "");
+					meta.style.maxWidth = "32vw";
+					meta.style.overflow = "hidden";
+					meta.style.textOverflow = "ellipsis";
+				} catch { /* 忽略 */ }
 				const sig = JSON.stringify([p.id, p.title, p.stages, FOCUS, LAYOUT]);
 				if (sig !== SIG.tree) {
 					SIG.tree = sig;
 					world.innerHTML = "";
 					const top = el("div", "ff-tree");
-					top.append(nodeEl({ kind: "root", title: p.title }));
-					const col = el("div", "ff-kids" + (LAYOUT === "h" ? " row" : ""));
+					/*
+					 * ★ 2026-12-07 用户：「去掉那个最大的节点，建立节点直接由右键发起」。
+					 *
+					 * 根节点原来兼职两件事，现在各自有了新家：
+					 *   · 片名 → 顶栏 meta（见 draw 开头）
+					 *   · 顶层 ＋ → 画布右键（见 stage 的 contextmenu）
+					 * 外层 .ff-tree 保留：placeRight / drawConnectors / ResizeObserver 都按
+					 * `world > .ff-tree` 找根，留着它就不用改这些调用点。
+					 * 顶层列加 ff-top：不再有父节点，去掉那 34px 的缩进。
+					 */
+					const col = el("div", "ff-kids ff-top" + (LAYOUT === "h" ? " row" : ""));
 					const stagesAll = p.stages || [];
 					const shown = FOCUS ? stagesAll.filter((s) => String(s.key) === FOCUS) : stagesAll;
 					/*
@@ -7457,6 +7543,11 @@ function openImageNodePicker(n, mode) {
 							bad.push(String(s.title || s.key) + "：" + String((e && e.message) || e));
 							console.error("[filmflow] 节点渲染失败", s && s.title, e);
 						}
+					}
+					if (!stagesAll.length) {
+						const hint = el("div", "ff-empty", "右键空白处 → 新建第一道工序");
+						hint.style.padding = "4px 6px";
+						col.append(hint);
 					}
 					if (bad.length) {
 						const box2 = el("div", "ff-empty", "渲染失败（" + bad.length + " 处）：\n" + bad.join("\n"));
