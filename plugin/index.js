@@ -9909,9 +9909,13 @@ function wakeForRefs(ctx, roots0, root, what, log) {
   }
 }
 
-function composeWake(project, changedDesc, staleList, hint) {
+function composeWake(project, changedDesc, staleList, hint, opener) {
   const L = [];
-  L.push('【片场插件】用户在画布上改了一处内容并保存了。');
+  /*
+   * 开头那句必须和事实一致：结构类唤醒（改名 / 强制删除 / 空人名节点）并没有人"改正文"，
+   * 沿用旧的开场白会让 agent 去找一个不存在的正文改动（2026-12-07 复查时改的）。
+   */
+  L.push(opener || '【片场插件】用户在画布上改了一处内容并保存了。');
   L.push('');
   L.push('项目：' + project.title + '（' + project.root + '）');
   L.push('改的是：' + changedDesc);
@@ -15614,38 +15618,84 @@ function migrateProjectOnce(root) {
               trace('[结构] ' + JSON.stringify({ op: body?.op?.type, key: r.key, ok: r.ok }));
               sendJson(res, 200, r);
               /*
-               * ★ 结构改动是否叫醒 agent（2026-10-22 起叫醒，2026-12-07 收窄）。
+               * ★ 结构改动是否叫醒 agent（2026-10-22 起叫醒；2026-12-07 两次收窄）。
                *
-               * 2026-10-22 的起因：「人物名字改了后其他层没有同步」——所以**改名**必须叫醒。
+               * 判据不是"点了哪个按钮"，而是：**这次操作有没有换掉已有正文的依据。**
+               *
+               *   · 改名（rename / 文件里的小节标题 renameSection）⇒ 叫。
+               *     2026-10-22 的起因就是「人物名字改了后其他层没有同步」。autoUnify 会做确定性
+               *     替换，但中文没有词边界（实测「主角」当泛称时也会被换掉），语义要人判断。
+               *   · 强制删除（有别的节点依赖它，删时依赖被改接到它的上游）⇒ 叫。
+               *     这是唯一会让已有内容**悄悄失去依据**的结构操作：被删节点没有上游时，
+               *     下游 dependsOn 直接被清空 ⇒ markStale 判 `none`，连「未同步」都不会亮。
+               *   · 新建「单个角色」空节点 ⇒ 叫。这是刻意的触发点（空标题 = 等人填名字），
+               *     不是结构信号，见下面 hint。
+               *   · 增 / 普通删除 / 同级移动 / 展开 / 剪辑开关 ⇒ 不叫。它们不碰任何已有正文；
+               *     新节点自己的依赖和过期状态画布上就有，用户往里填内容时那次内容唤醒会一起带上。
+               *
                * 2026-12-07 用户：「在新建的空项目里随便新增又删除了几个节点，Agent 就收到一大堆指令。」
-               * 增删节点只是搭骨架，没有任何内容需要跟着改 ⇒ **不叫醒**。
-               *
-               * 现在的口径：
-               *   · 改名（rename / 改文件里的小节标题 renameSection）⇒ 叫
-               *   · 建「单个角色」空节点 ⇒ 叫（这是刻意的触发点：等名字填进去，见下面 hint）
-               *   · 增 / 删 / 移动 / 展开 / 剪辑开关 ⇒ 不叫
+               * 同一天又追问「确定不该叫醒吗？不要我说什么就是什么」—— 复查后保留上面三条，
+               * 补回「强制删除」这一例（上一轮收窄时漏了，它恰恰是唯一会静默失效的）。
                */
               try {
                 const opType = String(body?.op?.type || '');
                 const template = String(body?.op?.template || '');
                 const emptyPersonNode = opType === 'add' && template === 'character-one';
+                const rewired = Array.isArray(r?.removedDependents) ? r.removedDependents.length : 0;
                 const meaningful = r && r.ok !== false && r.changed !== false
-                  && (opType === 'renameSection' || opType === 'rename' || emptyPersonNode);
+                  && (opType === 'renameSection' || opType === 'rename' || emptyPersonNode
+                    || (opType === 'delete' && rewired > 0));
                 if (meaningful) {
                   const p0 = buildProject(root);
+                  /*
+                   * 受影响清单：默认取过期节点；强制删除时**把被改接的下游也带上** ——
+                   * 被删节点没有上游时它们判 `none`，staleOf 看不到，而这一次恰恰必须看。
+                   */
+                  const affected = staleOf(p0);
+                  const rewiredNames = [];
+                  if (opType === 'delete' && rewired) {
+                    const findNode = (list, key) => {
+                      for (const n of list || []) {
+                        if (String(n.key) === key) return n;
+                        const hit = findNode(n.children, key);
+                        if (hit) return hit;
+                      }
+                      return null;
+                    };
+                    const seen = new Set(affected.map((n) => String(n.key)));
+                    for (const k of r.removedDependents.map(String)) {
+                      const n = findNode(p0.stages, k);
+                      if (!n) continue;
+                      rewiredNames.push((n.no ? n.no + ' ' : '') + String(n.title || k));
+                      if (seen.has(k)) continue;
+                      affected.push({ ...n, staleWhy: '依据「' + String(r.title || r.key) + '」被强制删除，依赖已改接' });
+                      seen.add(k);
+                    }
+                  }
                   const what = opType === 'renameSection'
                     ? '「' + String(r.before || '') + '」改名为「' + String(r.title || '') + '」（' + String(r.src || '') + '）'
-                    : ('结构变更：' + opType + (template ? '（模板 ' + template + '）' : ''));
+                    : (opType === 'delete'
+                      ? ('强制删除「' + String(r.title || r.key || '') + '」——' + rewired + ' 个下游的依赖被改接：' + rewiredNames.join('、'))
+                      : ('结构变更：' + opType + (template ? '（模板 ' + template + '）' : '')));
                   /*
                    * 新建空人名节点 = 一个明确的触发点：agent 应该**直接提结构提案**把名字填上，
                    * 而不是回一句「要我按名单填上去吗？」（用户 2026-11-03 明确不要那种问法）。
                    */
-                  const hint = (opType === 'add' && template === 'character-one')
+                  const hint = emptyPersonNode
                     ? ('刚在「' + String(body?.op?.at || '人物') + '」下面建了一个**空标题**的人名节点（key ' + String(r.key || '') + '）。'
                       + '如果参考资料/名单里有对应的人名，**直接 filmflow_propose({struct:{op:"rename",key:"' + String(r.key || '') + '",title:"那个人名"}, why:"..."})** 出一张卡让用户确认；'
                       + '不要在对话里问「要不要填」。')
-                    : '';
-                  wakeAgent(ctx, root, roots[0], composeWake(p0, what, staleOf(p0), hint), trace);
+                    : ((opType === 'delete' && rewired)
+                      ? ('被删的「' + String(r.title || r.key || '') + '」有 ' + rewired + ' 个下游节点（' + rewiredNames.join('、') + '），'
+                        + '它们的依赖已经被程序改接到「' + String(r.title || r.key || '') + '」自己的上游。'
+                        + '这些正文当初是照着被删节点写的：先 filmflow_board 看它们，逐句核有没有提到被删的名字、或引用它的内容；'
+                        + '要改就直接改（依据变了，下游可以直接改），改完 filmflow_sync 对齐。'
+                        + (r.removedElements ? ('另外，元素库里跟着删掉了 ' + r.removedElements + ' 个元素，绑过它们的分镜单素材列会空出来 ——'
+                          + '**绑图只有用户能做**，你在回话里点一句即可，别自己补。') : ''))
+                      : '');
+                  wakeAgent(ctx, root, roots[0],
+                    composeWake(p0, what, affected, hint, '【片场插件】画布上的工序结构有变动（这次不是改正文）。'),
+                    trace);
                 }
               } catch (e) {
                 trace('[结构-叫醒失败] ' + String((e && e.message) || e));

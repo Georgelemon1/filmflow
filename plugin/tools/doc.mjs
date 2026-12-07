@@ -129,7 +129,11 @@ if (cmd === 'append') {
   try {
     let text = fs.readFileSync(file, 'utf8');
     const entry = '\n### ' + stamp() + ' · 会话' + by + ' · ' + title + '\n\n' + body + '\n';
-    if (!/^## 13\.\s*变更记录/m.test(text)) {
+    /*
+     * 只在**没有** §14 时补一次小标题（原来查的是 `## 13. 变更记录`，永远不命中，
+     * 于是每次 append 都多贴一行「## 14. 变更记录」——2026-12-07 实测贴了 17 行）。
+     */
+    if (!/^## 14\.\s*变更记录/m.test(text)) {
       text = text.replace(/\s*$/, '') + '\n\n---\n\n## 14. 变更记录（两个会话共用，只许 append）\n';
     }
     text = text.replace(/\s*$/, '') + '\n' + entry.replace(/^\n/, '\n');
