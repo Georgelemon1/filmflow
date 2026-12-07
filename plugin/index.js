@@ -3694,7 +3694,7 @@ function structureOp(root, op) {
      */
     if (String(tplId) === 'storyboard' && !(Array.isArray(node.dependsOn) && node.dependsOn.length)) {
       const scriptEntry = roleEntriesOf(stages)
-        .find((e) => (/^(script|script-series)$/.test(String(e.node.template || '')) || /^(剧本|分集剧本)$/.test(String(e.title || ''))) && String(e.key) !== key);
+        .find((e) => (/^(script)$/.test(String(e.node.template || '')) || /^(剧本)$/.test(String(e.title || ''))) && String(e.key) !== key);
       if (scriptEntry) {
         node.dependsOn = [String(scriptEntry.key)];
         trace('[结构] 分镜自动接上剧本：' + scriptEntry.key);
@@ -17896,16 +17896,16 @@ const pBool = (desc) => ({ type: 'boolean', description: desc });
             if (t.kind === 'media') return '媒体';
             if (/-model$/.test(String(t.id || ''))) return '模型';
             const id = String(t.id || '');
-            if (['facts', 'script', 'script-series', 'storyboard', 'audio-prompt', 'video-prompt', 'video-gen', 'blank'].includes(id)) return '流程';
+            if (['facts', 'script', 'storyboard', 'audio-prompt', 'video-prompt', 'video-gen', 'blank'].includes(id)) return '流程';
             if (/^(character|identity|personality|appearance|costume)/.test(id)) return '人物';
-            if (/^(worldview|cognition|timeline|scene|props|emotion-curve)$/.test(id)) return '世界';
+            if (/^(worldview|cognition|timeline|scene|props)$/.test(id)) return '世界';
             if (/^(visual|art-style|color|lighting|camera|aspect)$/.test(id)) return '视觉';
             if (/^(scifi-setting|theme-image|factions|power-system|comedy-beat)$/.test(id)) return '类型';
             if (/^(project-brief|drama-outline|episode-outline|foreshadow|arc)$/.test(id)) return '剧集';
-            if (/^(brand-brief|selling-points|creative-concept|version-matrix)$/.test(id)) return '广告';
-            if (/^(topic-thesis|interviewees|interview-outline|footage|narration)$/.test(id)) return '纪录片';
+            if (/^(selling-points|creative-concept|version-matrix)$/.test(id)) return '广告';
+            if (/^(topic-thesis|interviewees|interview-outline|footage)$/.test(id)) return '纪录片';
             if (/^(song-structure|beat-map|visual-motif)$/.test(id)) return 'MV';
-            if (/^(company-facts|audience|structure-script)$/.test(id)) return '企业';
+            if (/^(structure-script)$/.test(id)) return '企业';
             if (/^(style|model|audio-style|animation-style)$/.test(id)) return '风格';
             return '其它';
           };

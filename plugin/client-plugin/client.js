@@ -9961,16 +9961,16 @@ function openImageNodePicker(n, mode) {
 			const id = String((t && t.id) || "");
 			if (t && t.kind === "media") return "媒体";
 			if (/-model$/.test(String((t && t.id) || ""))) return "模型";
-			if (["facts", "script", "script-series", "storyboard", "audio-prompt", "video-prompt", "video-gen", "blank"].includes(id)) return "流程";
+			if (["facts", "script", "storyboard", "audio-prompt", "video-prompt", "video-gen", "blank"].includes(id)) return "流程";
 			if (/^(character|identity|personality|appearance|costume)/.test(id)) return "人物";
-			if (/^(worldview|cognition|timeline|scene|props|emotion-curve)$/.test(id)) return "世界";
+			if (/^(worldview|cognition|timeline|scene|props)$/.test(id)) return "世界";
 			if (/^(visual|art-style|color|lighting|camera|aspect)$/.test(id)) return "视觉";
 			if (/^(scifi-setting|theme-image|factions|power-system|comedy-beat)$/.test(id)) return "类型";
 			if (/^(project-brief|drama-outline|episode-outline|foreshadow|arc)$/.test(id)) return "剧集";
-			if (/^(brand-brief|selling-points|creative-concept|version-matrix)$/.test(id)) return "广告";
-			if (/^(topic-thesis|interviewees|interview-outline|footage|narration)$/.test(id)) return "纪录片";
+			if (/^(selling-points|creative-concept|version-matrix)$/.test(id)) return "广告";
+			if (/^(topic-thesis|interviewees|interview-outline|footage)$/.test(id)) return "纪录片";
 			if (/^(song-structure|beat-map|visual-motif)$/.test(id)) return "MV";
-			if (/^(company-facts|audience|structure-script)$/.test(id)) return "企业";
+			if (/^(structure-script)$/.test(id)) return "企业";
 			if (/^(style|model|audio-style|animation-style)$/.test(id)) return "风格";
 			return "其它";
 		}

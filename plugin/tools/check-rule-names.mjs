@@ -5,11 +5,11 @@
  * 用户 2026-11-11 定的底线：
  *   「agent 共用不可变的规则及能力，但不共享也无法共享任何项目知识。」
  *
- * 违反它的典型形态，正是这次踩到的（示例5 的 agent 老是提「空白片」）：
- *   ① 分镜模板的规则里写着「（空白片 实测 31 行里 5 行就只写了一个字）」——
+ * 违反它的典型形态，正是这次踩到的（测试5 的 agent 老是提「空白4」）：
+ *   ① 分镜模板的规则里写着「（空白4 实测 31 行里 5 行就只写了一个字）」——
  *      一条对所有片通用的规矩，带上了**一部片的名字和它的数据**；
- *   ② 规则里的例子借的是某部片的角色/场景（「`A室｜某角色，搓着手笑`」、
- *      「`{name:"某角色"…},{name:"A室"…}`」）—— 等于把别人的角色表塞进所有片子的上下文。
+ *   ② 规则里的例子借的是某部片的角色/场景（「`A室｜唐老板，搓着手笑`」、
+ *      「`{name:"唐老板"…},{name:"A室"…}`」）—— 等于把别人的角色表塞进所有片子的上下文。
  * 于是每部片的 agent 一睁眼就知道片库里还有别的片、还有别人的角色。
  *
  * 这个脚本扫两类东西：
@@ -20,7 +20,7 @@
  *
  * 用法：
  *   node tools/check-rule-names.mjs
- *   node tools/check-rule-names.mjs --root "<片库根>"
+ *   node tools/check-rule-names.mjs --root "E:\filmflow"
  * 退出码：0 = 干净；1 = 有泄漏；2 = 片库路径不对。
  */
 import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
@@ -35,7 +35,7 @@ const argOf = (n, d) => {
   const i = argv.indexOf(n);
   return i >= 0 && argv[i + 1] ? argv[i + 1] : d;
 };
-const PROJECTS_ROOT = argOf('--root', '<片库根>');
+const PROJECTS_ROOT = argOf('--root', 'E:\\filmflow');
 
 /** 片名清单 = 片库里每个带 .film/project.json 的一级目录。 */
 const names = (() => {
@@ -49,7 +49,7 @@ if (!names.length) {
   console.error('没发现任何项目（root=' + PROJECTS_ROOT + '）—— 先确认路径');
   process.exit(2);
 }
-names.sort((a, b) => b.length - a.length); // 长的先查，「示例5」不会被「测试」吃掉
+names.sort((a, b) => b.length - a.length); // 长的先查，「测试5」不会被「测试」吃掉
 /*
  * 片名如果本身就是素材代号（用户把片子命名成「图片1」），它跟提示词里的 `@图片1` 撞词，
  * 报出来全是假阳性 —— 这种名字跳过（2026-11-25 实测：60 处泄漏里 57 处是它）。
@@ -156,7 +156,17 @@ const walkDir = (dir, out) => {
   for (const e of readdirSync(dir, { withFileTypes: true })) {
     const p = join(dir, e.name);
     if (e.isDirectory()) walkDir(p, out);
-    else if (/\.(md|json|js|mjs)$/.test(e.name)) out.push(p);
+    else if (/\.(md|json|js|mjs)$/.test(e.name)) {
+      /*
+       * 2026-12-07：跳过**官方原文**（厂商文档/skill 的转储）。
+       * 它们里面有 Lily、Leo 这类示例人名，会被误判成"规则里写了别人的片名/素材名"。
+       * 判据不写死文件名：开头写着来源是厂商文档的，一律不扫。
+       */
+      let head = '';
+      try { head = readFileSync(p, 'utf8').slice(0, 800); } catch { head = ''; }
+      const vendored = /来源[：:][\s\S]{0,80}(docs\.volcengine\.com|arkdocs\.|www\.volcengine\.com)/.test(head);
+      if (!vendored) out.push(p);
+    }
   }
 };
 
@@ -227,7 +237,7 @@ for (const { project, abs } of doctrineFiles) {
         if (project && String(project).includes(n)) continue;
         let i = 0;
         while ((i = s.indexOf(n, i)) !== -1) {
-          /* 「测试」不该匹配到「示例2」；两字片名前后挨着汉字也跳过 */
+          /* 「测试」不该匹配到「测试2」；两字片名前后挨着汉字也跳过 */
           if (/[0-9１-９]/.test(s[i + n.length] || '') && !/[0-9１-９]$/.test(n)) { i += n.length; continue; }
           if (n.length <= 2) {
             const prev = s[i - 1] || '';

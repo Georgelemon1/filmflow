@@ -64,7 +64,8 @@ export const ROLE_PARENTS = {
    * 这里按"它确实是个通用容器"补齐：非生成类都能放进去；**生成类不放**，
    * 因为 `other` 当不了生成节点的依赖（父必须能当依赖，见 ruleWarnings ②）。
    */
-  content: ['root', 'content', 'other'],
+  /* 2026-12-02：画风·单个 变成容器（标题=名字），口径挂在它下面 ⇒ content 允许以 style 为父。 */
+  content: ['root', 'content', 'other', 'style'],
   /* 风格锚点：能挂顶层、能挂内容节点、**关键**能挂在视频提示词下面（提示词直接读它）；
    * 2026-11-25：`look` 是画风册容器，`look-one` 挂在它下面 ⇒ 允许 style 下再挂 style 一层。 */
   style: ['root', 'content', 'style', 'gen-video', 'prompt-video'],
@@ -84,7 +85,8 @@ export const ROLE_PARENTS = {
   'model-image': ['root', 'content', 'other'],
   'model-audio': ['root', 'content', 'prompt-audio', 'other'],
   'gen-video': ['root', 'content', 'prompt-video'],
-  'gen-image': ['root', 'content', 'prompt-video'],
+  /* 2026-12-02：画风容器下面挂参考图（原来靠 usableUnder 绕过法定表）。 */
+  'gen-image': ['root', 'content', 'prompt-video', 'style'],
   'gen-audio': ['root', 'content', 'prompt-audio'],
   other: ['root', 'content', 'prompt-video', 'prompt-audio', 'gen-video', 'other'],
 };
@@ -265,7 +267,8 @@ export function ruleWarnings() {
 export const DEP_RULES = {
   'gen-video': { roles: ['content', 'prompt-video'], label: '内容节点' },
   'gen-audio': { roles: ['content', 'prompt-audio'], label: '内容节点' },
-  'gen-image': { roles: ['content', 'prompt-video'], label: '内容节点' },
+  /* 2026-12-02：画风容器（style）现在也是图片节点的父，得能当它的依赖（过期传播/连线都靠 dependsOn）。 */
+  'gen-image': { roles: ['content', 'prompt-video', 'style'], label: '内容节点' },
 };
 
 /**
@@ -372,9 +375,9 @@ export function inferRole(raw, opts = {}) {
  * 用户 2026-10-29（R54，第二次）：「人物名节点还是在性格/外貌的下游？这是不对的，
  *   属性/其他人物信息应该在人物名字的下游」⇒ 层级从两跳变三跳：
  *
- *   人物（名册/容器） ← 人物·单人（某角色） ← 身份/性格/外貌/服装 ← 上装/下装/鞋
+ *   人物（名册/容器） ← 人物·单人（唐老板） ← 身份/性格/外貌/服装 ← 上装/下装/鞋
  *
- * 为什么中间要多一跳：属性天然是"某个人的"属性。两跳时身份和某角色是兄弟
+ * 为什么中间要多一跳：属性天然是"某个人的"属性。两跳时身份和唐老板是兄弟
  * （都挂在人物下），画布上并排列着，看起来属性挂在名册上而不是挂在某个人身上。
  *
  * 只卡这几条窄关系，不把所有内容节点锁死：
@@ -536,6 +539,8 @@ export const TEMPLATE_CHILDREN = {
   scene: ['scene-one'],
   props: ['prop-one'],
   look: ['look-one'],
+  /* 2026-12-02 用户：画风节点是容器 → 画风一 → [口径, 参考图] 两格平行 */
+  'look-one': ['look-text', 'media-image'],
   'character-one': ['identity', 'personality', 'appearance', 'costume'],
   costume: ['costume-top', 'costume-bottom', 'costume-shoes'],
   worldview: ['blank'],
@@ -547,12 +552,11 @@ export const TEMPLATE_CHILDREN = {
   script: [
     'character', 'worldview', 'cognition',
     'scifi-setting', 'factions', 'power-system', 'comedy-beat',
-    'scene', 'props', 'script-series',
+    'scene', 'props',
     /* 大纲（2026-11-12 用户定）：挂在剧本下面，只描述剧本结构 —— 派生视图，只读，不参与创作 */
     'outline',
     'blank',
   ],
-  'script-series': ['character', 'worldview', 'cognition', 'blank'],
   storyboard: ['media-image', 'blank'],
   /* 2026-11-02：视频提示词/视频模型两类节点撤掉，风格锚点改挂「生成视频」下游。
    * 2026-11-25：四类锚点合成 look / look-one，下位同步改（原来指向已删除的模板 id）。 */
