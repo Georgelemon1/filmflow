@@ -154,7 +154,7 @@ export function createMediaService(opts) {
   /**
    * 给项目里所有媒体节点补上 `media.latest`（state 用）。
    * @param root 片子根
-   * @param stages 工序树（会被就地改）
+   * @param stages 节点树（会被就地改）
    */
   const attachLatest = (root, stages) => {
     const { items } = readAssets(root);
@@ -792,7 +792,7 @@ function inlineAudioRef15(root, rel) {
   /**
    * 让用户点按钮后启动一次生成。**只有这条路**能真花钱。
    * @param root 片子根
-   * @param stages 工序树（找节点用）
+   * @param stages 节点树（找节点用）
    * @param key 节点 key
    * @returns `{ok, jobId}`
    */
@@ -820,7 +820,7 @@ function inlineAudioRef15(root, rel) {
 
   /** 取消（本地立刻生效；上游任务通常会继续跑完，钱不退）。 */
   /**
-   * 起一个**不挂在工序树上**的生成任务（2026-11-03：分镜表的行内生成）。
+   * 起一个**不挂在节点树上**的生成任务（2026-11-03：分镜表的行内生成）。
    *
    * 表行不是节点，但生成器要的是「一个有 key/title/media 的对象」，而 key 又是
    * 资产库和用量记录的归属键 ⇒ 表行统一用 `镜<镜号>` 当 key：
@@ -937,7 +937,7 @@ function inlineAudioRef15(root, rel) {
     return out;
   };
 
-  /** 从工序树里找媒体节点。 */
+  /** 从节点树里找媒体节点。 */
   const findMediaNode = (stages, key) => {
     let hit = null;
     const walk = (n) => {

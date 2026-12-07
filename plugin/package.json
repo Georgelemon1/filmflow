@@ -2,7 +2,7 @@
   "name": "dsh-filmflow",
   "version": "0.1.0",
   "private": true,
-  "description": "片厂 · FilmFlow —— 把一部 AI 影片的工序、提示词、角色、素材和剪辑放在同一张画布上的工作台（DeepSeek Harness 插件）。",
+  "description": "片厂 · FilmFlow —— 把一部 AI 影片的节点、提示词、角色、素材和剪辑放在同一张画布上的工作台（DeepSeek Harness 插件）。",
   "type": "module",
   "exports": {
     ".": "./index.js",
@@ -20,7 +20,7 @@
   },
   "meta": {
     "title": "片厂",
-    "description": "工序画布：点节点就地改正文（该表格就表格、该多栏就多栏），上游改了下游自动标 ⚠ 过期；分镜行 → 生成单元 → 生成 → 剪辑出片。"
+    "description": "画布：点节点就地改正文（该表格就表格、该多栏就多栏），上游改了下游自动标 ⚠ 过期；分镜行 → 生成单元 → 生成 → 剪辑出片。"
   },
   "license": "MIT"
 }

@@ -6,10 +6,10 @@
 // AppFrame（三栏框架）、Conversation（对话）、Composer（输入框）、
 // Tool 卡片、思考链、流式输出 —— 全部照旧由官方包渲染，本插件只往槽位里加东西：
 //
-//   1. `sidebar` 槽放一条 **56px 控制条**（项目菜单 / 工序）—— **不是侧边栏**：
+//   1. `sidebar` 槽放一条 **56px 控制条**（项目菜单 / 节点）—— **不是侧边栏**：
 //      没有"新会话"、没有会话列表（一个项目只绑一个会话）
 //   2. `main`/`projects` = **项目菜单**（第一个页面）
-//   3. `main`/`canvas`   = **工作台**：左工序画布、右官方会话框
+//   3. `main`/`canvas`   = **工作台**：左画布、右官方会话框
 //   4. `shell.overlay`/`filmflow.dock` = 待确认提案面板（钉在会话框一侧；
 //      内联 `tool.call.toolview` 卡已停用 —— 它被折叠进「已调用的工具」步骤里，用户找不到）
 //
@@ -1639,7 +1639,7 @@ function cardProject(card) {
  *
  * ⚠️ 括号两臂的**纵向位置必须量**（--ff-b1 / --ff-b2，由 layoutBraces() 写）：
  *   原来写死 top:9px / bottom:9px，假设"首个子节点就在容器顶上"——
- *   错得很明显：每道工序的子树很高（1 设计故事下面还挂着一串），
+ *   错得很明显：每个节点的子树很高（1 设计故事下面还挂着一串），
  *   那个盒子的中心远在下面 ⇒ 括号整个偏上、跟节点对不上 ✗（用户 2026-10-21 截图报的就是这个）
  *   ⇒ 现在按「首/末子节点的 offsetTop + 高度/2」（布局像素，不含缩放）算出来再写进去。
  *
@@ -1998,7 +1998,7 @@ button.ff-btn{background:transparent;font-family:inherit}
 .ff-root.wide .ff-node-t{white-space:normal}
 .ff-root.wide .ff-node.media{width:auto;max-width:320px}
 
-/* 顶级工序横向并排（版式：横向）
+/* 顶级节点横向并排（版式：横向）
 .ff-kids.row{display:flex;flex-direction:row;align-items:flex-start;gap:22px;padding-left:34px;width:max-content;flex:0 0 auto}
 .ff-kids.row::before,.ff-kids.row::after{display:none}
 .ff-kids.row > .ff-tree{align-items:flex-start;flex:0 0 auto;width:320px}
@@ -2583,7 +2583,7 @@ body{
 		 * 读一次**轻量**状态：只在片库列表用（2026-11-10 用户：「为什么每次到片库界面都要加载很久」）。
 		 *
 		 * 全量 state 要解析每个项目的 md、算过期、跑迁移，实测 2.3–3.1 秒；
-		 * 片库其实只要「标题 + 几道工序 + 路径」。走 ?light=1 是纯读 decl 的，
+		 * 片库其实只要「标题 + 几个节点 + 路径」。走 ?light=1 是纯读 decl 的，
 		 * 毫秒级，而且不会跟画布的轮询抢 CPU。
 		 */
 		async function fetchStateLight() {
@@ -2725,9 +2725,9 @@ let FIT_ROOT = '';
 			let COMPACT = true;
 			/* 2026-12-02：正文不折叠了（用户：「不要有收起功能」），TEXT_EXPANDED 已删 */
 			/*
-			 * 聚焦哪一道工序（'' = 全图）。用户 2026-10-23：
+			 * 聚焦哪一个节点（'' = 全图）。用户 2026-10-23：
 			 * 「一个真实工程节点经常会非常多，但级不会无限多」——
-			 * 全部展开时 164 行，fit 完就是一根竖线；一次只看一道工序，尺寸天然接近一屏。
+			 * 全部展开时 164 行，fit 完就是一根竖线；一次只看一个节点，尺寸天然接近一屏。
 			 */
 			/*
 			 * 媒体兄弟网格（试验档）。用户 2026-10-23：
@@ -2735,8 +2735,8 @@ let FIT_ROOT = '';
 			 * ⇒ **默认关**（= 之前的单列版型不变），工具栏可切换成网格试。
 			 */
 			/*
-			 * 顶级工序版式：'v' = 之前那样竖着堆（默认）；'h' = 6 道工序横向并排。
-			 * 用户 2026-10-23：「没区别啊」—— 说明真正该动的是**一级工序的排布**，
+			 * 顶级节点版式：'v' = 之前那样竖着堆（默认）；'h' = 6 个节点横向并排。
+			 * 用户 2026-10-23：「没区别啊」—— 说明真正该动的是**一级节点的排布**，
 			 * 而不是媒体节点（他那几部片一个媒体节点都没有）。
 			 */
 			/*
@@ -2777,9 +2777,9 @@ let FIT_ROOT = '';
 				load();
 			});
 
-			/* 版式：纵向（默认，和之前一样）/ 横向（工序并排，治超长竖条） */
+			/* 版式：纵向（默认，和之前一样）/ 横向（节点并排，治超长竖条） */
 			const btnLayout = el("div", "ff-btn", LAYOUT === "h" ? "版式：横向" : "版式：纵向");
-			btnLayout.title = "横向=把各道工序并排成一列一列（适合工序多、每道不长的片）";
+			btnLayout.title = "横向=把顶层节点并排成一列一列（适合节点多、每个都不长的片）";
 			btnLayout.addEventListener("click", () => {
 				LAYOUT = LAYOUT === "h" ? "v" : "h";
 				try { localStorage.setItem("ff.layout", LAYOUT); } catch { /* 忽略 */ }
@@ -2801,11 +2801,11 @@ let FIT_ROOT = '';
 			});
 			/* 2026-12-02：正文不折叠了，「全部展开/全部收起」按钮随之删掉（它本来也没挂到工具条上） */
 			/*
-			 * 聚焦工序（用户 2026-10-23）：一次只画一道工序的子树，画布利用率才够。
+			 * 聚焦节点（用户 2026-10-23）：一次只画一个节点的子树，画布利用率才够。
 			 * 选「全图」= 原来的完整导图。
 			 */
 			const focusSel = el("select", "ff-focus-sel");
-			focusSel.title = "只看某一道工序（节点多的时候用）";
+			focusSel.title = "只看某一个节点（节点多的时候用）";
 			focusSel.addEventListener("change", () => {
 				FOCUS = String(focusSel.value || "");
 				try {
@@ -2824,7 +2824,7 @@ let FIT_ROOT = '';
 			const btnUndo = el("div", "ff-btn off", "撤销");
 			const btnRedo = el("div", "ff-btn off", "重做");
 			/*
-			 * 顶栏**不再放**「＋ 工序」（2026-11-02 用户）：
+			 * 顶栏**不再放**「＋ 节点」（2026-11-02 用户）：
 			 *   画布最左边的根节点（片名那个）本来就带 ＋，它才是"最上游"的入口；
 			 *   两个入口功能完全一样，多一个只会让人犹豫点哪个。
 			 */
@@ -3407,7 +3407,7 @@ let FIT_ROOT = '';
 			 * 右键 = 在这里建节点（2026-12-07 用户：「去掉那个最大的节点，建立节点直接由右键发起」）。
 			 *
 			 * 根节点原来只有一个不可替代的职责：顶层 ＋（以及显示片名）。片名移到顶栏，
-			 * 顶层新建挪到这里 —— 右键空白处建顶层工序、右键某个节点建它的子节点。
+			 * 顶层新建挪到这里 —— 右键空白处建顶层节点、右键某个节点建它的子节点。
 			 * 伪节点（文件里的小节）没有 key，不能挂子节点，右键它不开菜单。
 			 * 聊天卡片 / 输入框里的右键留给它们自己（复制粘贴、浏览器菜单）。
 			 */
@@ -4625,7 +4625,7 @@ function openLibrarySave(opts) {
  * 人物卡画布（2026-11-30 用户定）：
  *   一级是简介卡；点开是一块**人物自己的画布** —— 只有人物节点和它的下游
  *   （身份/外貌/服装/性格/参考图/音色），节点样式和就地编辑跟主画布一致；
- *   但**不能加别的节点、也不能干别的工序的活**（没有 ＋ / 结构操作）。
+ *   但**不能加别的节点、也不能干别的节点的活**（没有 ＋ / 结构操作）。
  */
 
 function openImageNodePicker(n, mode) {
@@ -5850,7 +5850,7 @@ function openImageNodePicker(n, mode) {
 
 			/**
 			 * 在节点树里按 key 找节点（含 children）。
-			 * @param list 工序数组
+			 * @param list 节点数组
 			 * @param key 节点 key
 			 * @returns 节点或 null
 			 */
@@ -6657,7 +6657,7 @@ function openImageNodePicker(n, mode) {
 
 				const menu = el("div", "ff-tpl");
 				menu.append(el("div", "ff-tpl-hd",
-					parentRole === "root" ? "在项目顶层新建一道工序" : "在「" + (parent.title || parent.key) + "」下面新建"));
+					parentRole === "root" ? "在项目顶层新建一个节点" : "在「" + (parent.title || parent.key) + "」下面新建"));
 
 				/*
 				 * 搜索 + 平铺（2026-10-29 story/board 分组撤掉）。
@@ -6703,7 +6703,7 @@ function openImageNodePicker(n, mode) {
 						|| String(t.note || "").toLowerCase().includes(q));
 					/*
 					 * 剪辑节点（2026-12-04 用户：「应该从分镜脚本节点后面新建」）：
-					 * 它不是工序节点、不在模板库里，所以单独挂一项。开/关写 project.json 的 clip 标记。
+					 * 它不是节点、不在模板库里，所以单独挂一项。开/关写 project.json 的 clip 标记。
 					 */
 					const isSb = String(parent.template || "") === "storyboard";
 					const sbHit = isSb && (!q || "剪辑".includes(q) || q.includes("剪辑") || "剪辑节点".includes(q));
@@ -6788,7 +6788,7 @@ function openImageNodePicker(n, mode) {
 			 * ⚠ 不能用 `S.current`：它是宿主记的"当前片"，项目菜单点进来以后要等一次
 			 * `/filmflow/select` 回来才更新。中间这段时间里画布已经显示新片、`S.current`
 			 * 还是上一部 —— 这时候加节点会加进**上一部片**（2026-12-07 实测：点进空项目
-			 * 「右键测试」，右键建「空白工序」，节点落到「测试6」里）。
+			 * 「右键测试」，右键建「空白节点」，节点落到「测试6」里）。
 			 * `current()` 按 wantRoot / 上次看的 / S.current 的顺序解析，正是画布显示的那部。
 			 */
 			function activeRoot() {
@@ -7270,8 +7270,8 @@ function openImageNodePicker(n, mode) {
 					if (rootNode) walk(top);
 					else {
 						/*
-						 * ★ 2026-12-07 根节点去掉后：顶层不再有"总节点"，每道工序自己是一棵树。
-						 * 逐棵走一遍，画各自的父子连线；工序之间不再有总节点出来的那根线。
+						 * ★ 2026-12-07 根节点去掉后：顶层不再有"总节点"，每个节点自己是一棵树。
+						 * 逐棵走一遍，画各自的父子连线；节点之间不再有总节点出来的那根线。
 						 */
 						const col0 = top.querySelector(":scope > .ff-kids");
 						if (col0) {
@@ -7545,7 +7545,7 @@ function openImageNodePicker(n, mode) {
 						}
 					}
 					if (!stagesAll.length) {
-						const hint = el("div", "ff-empty", "右键空白处 → 新建第一道工序");
+						const hint = el("div", "ff-empty", "右键空白处 → 新建第一个节点");
 						hint.style.padding = "4px 6px";
 						col.append(hint);
 					}
@@ -7556,7 +7556,7 @@ function openImageNodePicker(n, mode) {
 						top.append(box2);
 					}
 					if (FOCUS && shown.length === 0) {
-						/* 聚焦的工序被删了：自动回全图，不留空白 */
+						/* 聚焦的节点被删了：自动回全图，不留空白 */
 						FOCUS = "";
 						try { localStorage.removeItem("ff.focus"); } catch { /* 忽略 */ }
 						SIG.tree = "";
@@ -8994,7 +8994,7 @@ function openImageNodePicker(n, mode) {
 					msg ? h("div", { className: "ff-msg" }, msg) : null),
 				h("div", { className: "ff-hint" },
 					err ? "读不到片子：" + err
-						: state ? "共 " + projects.length + " 部。点一部进入它的工序画布（右边是它的制作助手）。"
+						: state ? "共 " + projects.length + " 部。点一部进入它的画布（右边是它的制作助手）。"
 							: "读取中…"),
 				h("div", { className: "ff-grid" },
 					projects.map((p) => h("div", {
@@ -9021,7 +9021,7 @@ function openImageNodePicker(n, mode) {
 						 */
 						h("div", { className: "m" },
 							/* 轻量接口给 stageCount，全量给 stages —— 两种都认 */
-							h("span", undefined, String(p.stageCount != null ? p.stageCount : (p.stages || []).length) + " 道工序"),
+							h("span", undefined, String(p.stageCount != null ? p.stageCount : (p.stages || []).length) + " 个顶层节点"),
 							p.pendingProposals
 								? h("span", { className: "warn" }, p.pendingProposals + " 条待确认")
 								: null),
@@ -10295,7 +10295,7 @@ function openImageNodePicker(n, mode) {
 		}
 
 		// ── 图标 ──────────────────────────────────────────────────────────
-		/** 一棵工序树（16×16）。 */
+		/** 一棵节点树（16×16）。 */
 		function TreeIcon() {
 			return h("svg", {
 				width: 16, height: 16, viewBox: "0 0 16 16", fill: "none",
@@ -10455,7 +10455,7 @@ function openImageNodePicker(n, mode) {
 				});
 			} catch { /* 没有这些服务 */ }
 
-			// 记住上次进的是哪部片（刷新之后控制条上的「工序」仍然可点）
+			// 记住上次进的是哪部片（刷新之后控制条上的「节点」仍然可点）
 			try { ENTERED = localStorage.getItem("filmflow.entered") || ""; } catch { /* 忽略 */ }
 			/* 排障用：拿当前 ctx（会话/工作区服务都在这上面），不参与界面 */
 			try { window.__ffCtx = () => ACTIVE_CTX; } catch { /* 忽略 */ }

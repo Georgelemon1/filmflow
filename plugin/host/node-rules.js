@@ -57,7 +57,7 @@ export const ROLE_LABELS = {
  */
 export const ROLE_PARENTS = {
   /*
-   * `other` = 空白/自建节点（模板 blank、agent 自己设计的工序）。
+   * `other` = 空白/自建节点（模板 blank、agent 自己设计的节点）。
    *
    * 2026-10-29 修：它原来在菜单里声称"什么都能装"，但法定表里没有任何角色允许挂在
    * `other` 下 ⇒ 菜单点得出来、落盘全被拒（7 项全是越界，selftest 抓到）。
@@ -135,6 +135,40 @@ export const MENU_CHILDREN = {
  * 老节点仍然合法（ROLE_PARENTS 不变），只是不给新建入口 —— 删掉会读不了老片子。
  */
 export const HIDDEN_MENU_ROLES = new Set(['gen-video', 'gen-image', 'gen-audio']);
+
+/**
+ * 容器专属模板（2026-12-07 用户）：
+ *   「像这种具体的代表元素主体的节点，必须或者说只能建立在容器节点下面。」
+ *
+ * tplId → 唯一允许的父模板 id。顶层、别的任何父节点一律不许建 ——
+ * 菜单（canAddUnder / rootCanAddTemplates）、落盘校验（placementIssue）读同一份。
+ */
+export const CONTAINER_ONLY = {
+  'character-one': 'character',
+  'scene-one': 'scene',
+  'prop-one': 'props',
+  'look-one': 'look',
+  /* 「口径」是一套画风的一部分，只能挂在单套画风下面（2026-12-07 顺手收口） */
+  'look-text': 'look-one',
+};
+
+/**
+ * 改名前的标题（2026-12-07 用户：「'某某单个' 名字听起来很怪」）→ 现在的模板 id。
+ * 旧片节点没落 `template` 字段时靠这层兜底，改名不丢识别。
+ */
+export const LEGACY_TITLES = {
+  '人物·单人': 'character-one',
+  '场景·单个': 'scene-one',
+  '道具·单个': 'prop-one',
+  '画风·单个': 'look-one',
+  /* 2026-12-07：模板标题「空白工序」改成「空白节点」（用户：「不要叫工序」） */
+  '空白工序': 'blank',
+};
+
+/** 这个模板只能挂在哪个容器下（不是容器专属的返回 null）。 */
+export function containerOnlyParentOf(tplId) {
+  return CONTAINER_ONLY[String(tplId || '')] || null;
+}
 
 /** 这些角色是叶子节点：下面不能再挂任何东西。 */
 export const TERMINAL_ROLES = new Set([
@@ -335,6 +369,10 @@ export function buildRoleIndex(templates) {
     if (!title) continue;
     if (!idx.has(title)) idx.set(title, roleOfTemplate(t));
   }
+  /* 改名前的标题也认（旧片节点没有落 template 字段） */
+  for (const [title, id] of Object.entries(LEGACY_TITLES)) {
+    if (!idx.has(title)) idx.set(title, roleOfTemplate({ id }));
+  }
   return idx;
 }
 
@@ -394,14 +432,14 @@ export function inferRole(raw, opts = {}) {
  * 有了 children，`人物` 在 `身份` 下面也建不出来，`视频提示词` 也塞不进 `人物·单人`。
  */
 const TEMPLATE_IDENTITY = {
-  identity: { kind: 'attr', masters: ['character-one'], children: [], label: '人物·单人' },
-  personality: { kind: 'attr', masters: ['character-one'], children: [], label: '人物·单人' },
-  appearance: { kind: 'attr', masters: ['character-one'], children: [], label: '人物·单人' },
+  identity: { kind: 'attr', masters: ['character-one'], children: [], label: '单个角色' },
+  personality: { kind: 'attr', masters: ['character-one'], children: [], label: '单个角色' },
+  appearance: { kind: 'attr', masters: ['character-one'], children: [], label: '单个角色' },
   costume: {
     kind: 'attr',
     masters: ['character-one'],
     children: ['costume-top', 'costume-bottom', 'costume-shoes'],
-    label: '人物·单人',
+    label: '单个角色',
   },
   'costume-top': { kind: 'attr', masters: ['costume'], children: [], label: '服装' },
   'costume-bottom': { kind: 'attr', masters: ['costume'], children: [], label: '服装' },
@@ -433,17 +471,25 @@ export function identityOfTemplate(tpl) {
 const IDENTITY_BY_TITLE = {
   身份: 'identity', 性格: 'personality', 外貌: 'appearance', 服装: 'costume',
   上装: 'costume-top', 下装: 'costume-bottom', 鞋: 'costume-shoes',
-  人物: 'character', '人物·单人': 'character-one',
+  人物: 'character', 单个角色: 'character-one', '人物·单人': 'character-one',
 };
 
-/** 节点标题 → 身份；认不出返回 null。 */
+/** 节点标题 → 身份；认不出返回 null。先精确匹配，再按最长的后缀匹配。 */
 export function identityOfTitle(title) {
   const t = normNodeTitle(title);
   if (!t) return null;
-  for (const [name, id] of Object.entries(IDENTITY_BY_TITLE)) {
-    if (t === name || t.endsWith(name)) return { id, ...TEMPLATE_IDENTITY[id] };
+  let hit = '';
+  for (const name of Object.keys(IDENTITY_BY_TITLE)) {
+    if (t === name) { hit = name; break; }
   }
-  return null;
+  if (!hit) {
+    for (const name of Object.keys(IDENTITY_BY_TITLE)) {
+      if (t.endsWith(name) && name.length > hit.length) hit = name;
+    }
+  }
+  if (!hit) return null;
+  const id = IDENTITY_BY_TITLE[hit];
+  return { id, ...TEMPLATE_IDENTITY[id] };
 }
 
 /** 身份 id → 人看得懂的名字（报错文案用）。 */
@@ -519,7 +565,7 @@ export function checkIdentityPlacement(self, parent, hasParent = false, parentTi
  * 能点到三四十项，跟"这一步该建什么"没关系。
  *
  * 这一张表只声明**容器**；没声明的模板一律**叶子**（＋ 不出现）。
- * `blank`（空白工序）是唯一宽口：它是显式的"这一格我自己定义"。
+ * `blank`（空白节点）是唯一宽口：它是显式的"这一格我自己定义"。
  *
  * 不在表里的未知模板（旧节点认不出 id、agent 自建）留给角色菜单兜底 —— 不追溯。
  */
@@ -558,7 +604,7 @@ export const TEMPLATE_CHILDREN = {
   storyboard: ['media-image', 'blank'],
   /* 2026-11-02：视频提示词/视频模型两类节点撤掉，风格锚点改挂「生成视频」下游。
    * 2026-11-25：四类锚点合成 look / look-one，下位同步改（原来指向已删除的模板 id）。 */
-  'video-gen': ['look', 'look-one', 'blank'],
+  'video-gen': ['look', 'blank'],
   /* 宽口：按角色菜单放行（就是 R47 那份），它是"自己定义一格"的逃逸口。 */
   blank: '*',
 };
@@ -613,6 +659,8 @@ export function templateIdOf(raw, templates) {
   const title = normNodeTitle(raw && raw.title);
   if (!title) return null;
   if (idx.has(title)) return idx.get(title);
+  /* 改名前的标题：精确命中就回老 id（别让下面的模糊匹配把它认成容器） */
+  if (LEGACY_TITLES[title]) return LEGACY_TITLES[title];
   let best = null;
   for (const [name, id] of idx) {
     if (name.length < 2) continue;
@@ -672,10 +720,16 @@ export function canAddUnder(parentRaw, templates, opts = {}) {
   return ids.filter((id) => {
     const tpl = byId.get(id);
     if (!tpl) return false;                                   // 表里写了但模板库没有 → 静默丢掉
+    /*
+     * 容器专属（2026-12-07 用户：「这种具体代表元素主体的节点，必须或者说只能
+     * 建立在容器节点下面」）：只认它那一个容器父；顶层和其它父节点一律不出现。
+     */
+    const mustUnder = containerOnlyParentOf(id);
+    if (mustUnder && String(parentKey || '') !== mustUnder) return false;
     if (!checkPlacement(roleOfTemplate(tpl), parentRole).ok) return false;
     /*
      * 身份检查**不管父有没有身份都要跑**：描述节点（身份/上装…）挂在"不是它主节点"的
-     * 地方（包括空白工序这种没有身份的父）同样必须被拦住，否则菜单会列出来、落盘被拒。
+     * 地方（包括空白节点这种没有身份的父）同样必须被拦住，否则菜单会列出来、落盘被拒。
      *
      * 例外（2026-11-05 D39）：子模板自己用 `usableUnder` **显式点名**要挂在这个父模板下时，
      * 跳过身份层 —— 否则「图片节点」永远挂不到「人物·单人」下面（它没有身份，认不出）。

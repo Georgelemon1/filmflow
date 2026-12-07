@@ -4,10 +4,10 @@
  * 职责：
  *   1. 发现项目：扫 config.roots 的一级子目录找 .film/project.json
  *      （外加 config.projects 里显式列出的路径）
- *   2. 读每个项目的工序声明，按 glob 扫盘核对产物「声明了的有没有、各有几个」
+ *   2. 读每个项目的项目声明，按 glob 扫盘核对产物「声明了的有没有、各有几个」
  *   3. 注册同源路由给浏览器半：
  *        GET  /filmflow/ping    极简探针，用来确认路由链路通不通
- *        GET  /filmflow/state   全量工序树 JSON
+ *        GET  /filmflow/state   全量节点树 JSON
  *        POST /filmflow/diag    收浏览器侧诊断 → 追加到 trace 日志
  *
  * 为什么要有 /filmflow/diag：GUI 是主对话那个标签页，浏览器侧的事实（比如
@@ -143,7 +143,7 @@ const TRACE = process.env.DSH_FILMFLOW_TRACE !== undefined
   ? process.env.DSH_FILMFLOW_TRACE
   : 'C:\\Users\\PC\\.dsh\\filmflow-trace.log';
 
-/** 工序声明的相对路径。 */
+/** 项目声明的相对路径。 */
 const DECL = join('.film', 'project.json');
 
 /**
@@ -360,7 +360,7 @@ function readTemplates() {
  * 读骨架包（新建片子时选的那几套）。
  *
  * 用户 2026-10-21：「一切皆可拆为模板」，但每次从空片开始挑节点太重。
- * 骨架包 = 标准五道工序 + 若干现成节点；选完照样能在画布上增删 —— **包只是起点，不是锁**。
+ * 骨架包 = 标准五个节点 + 若干现成节点；选完照样能在画布上增删 —— **包只是起点，不是锁**。
  * @returns {Array} 包数组（读不到返回空）
  */
 function readPacks() {
@@ -397,7 +397,7 @@ function roleOfNode(raw, group) {
  * 父角色 → 子节点该继承的组提示。
  *
  * 为什么需要它：老 project.json 里**子节点不写 group**（子层本来就继承父组），
- * 而父节点自己也常常没写 group（顶层工序靠模板默认）。只按字符串继承会得到空组，
+ * 而父节点自己也常常没写 group（顶层节点靠模板默认）。只按字符串继承会得到空组，
  * 于是「分镜脚本」下面那些 Ch1/Ch3 会被误判成 story。
  */
 function groupHintForRole(role) {
@@ -734,7 +734,7 @@ function migrateProjectStructure(root, opts = {}) {
   try {
     decl = JSON.parse(readFileSync(abs, 'utf8'));
   } catch (e) {
-    return { ok: false, root, error: '工序声明读不了：' + String((e && e.message) || e) };
+    return { ok: false, root, error: '项目声明读不了：' + String((e && e.message) || e) };
   }
   if (!Array.isArray(decl.stages)) return { ok: false, root, error: 'project.json 里没有 stages 数组' };
 
@@ -1057,7 +1057,7 @@ function validateAddProposal(root, op) {
   const entries = roleEntriesOf(decl.stages);
 
   /*
-   * ★ 工序顺序（2026-11-10 用户报「测试5 agent 跳步骤，画布上啥都不放就直接建分镜脚本」）。
+   * ★ 节点顺序（2026-11-10 用户报「测试5 agent 跳步骤，画布上啥都不放就直接建分镜脚本」）。
    *
    * 角色表管的是**谁能挂在谁下面**，不管"先做哪一步"——而 `story/board` 分组 2026-10-29
    * 就被撤了，所以分镜挂顶层一直是"合法"的。结果空画布项目里第一件能是分镜脚本，
@@ -1094,7 +1094,7 @@ function validateAddProposal(root, op) {
 }
 
 /**
- * 把一套骨架包铺到一部新片上（在标准五道工序之后追加节点）。
+ * 把一套骨架包铺到一部新片上（在标准五个节点之后追加节点）。
  *
  * @param root 片子根
  * @param packId 包 id
@@ -1136,7 +1136,7 @@ function applyPack(root, packId) {
  * 按骨架包的 `tree` 铺一整棵初始树（**替换**默认骨架，从空白开始）。
  *
  * 为什么要这层：广告/纪录片这类片子树里没有事实层、没有人物，
- * 在"标准五道工序"上追加是做不出来的。
+ * 在"标准五个节点"上追加是做不出来的。
  *
  * 每个 tree 节点：`{t:模板id, title?, group?, deps?:[标题], children?:[]}`
  *   · 先按顺序建节点（structureOp add：自带备份/编号/落盘）
@@ -1490,14 +1490,14 @@ function toContentNodes(parent, path, src) {
 }
 
 /**
- * 收集一个工序节点声明的内容。
+ * 收集一个节点声明的内容。
  *
  * 声明里两种写法：
  *   `md:    ["设定/人物.md"]`       → 解析它的标题树，挂成子树（一份文件一份真源）
  *   `files: ["音频提示词/*.txt"]`   → 一个文件 = 一个内容节点，节点正文就是文件内容
  *
  * @param root 项目根
- * @param node 工序声明里的一个节点
+ * @param node 项目声明里的一个节点
  * @param path 树路径，用来生成稳定 id
  */
 /**
@@ -2327,7 +2327,7 @@ function backup(root, abs) {
  *   · `files: ["提示词/*.txt"]`   → 相对路径要匹配那个 glob
  *
  * @param root 项目根
- * @param decl 工序声明
+ * @param decl 项目声明
  * @param abs 待写文件的绝对路径
  */
 /**
@@ -2690,7 +2690,7 @@ function applyEdit(root, req) {
 /**
  * 改 `project.json` 里某个节点的字段 —— 这是"画布上直接改"的**另一半**。
  *
- * 内容节点改的是 md 文件；**工序节点（① 设计故事 / 1.1 人物 / ② 写剧本…）改的是声明本身**：
+ * 内容节点改的是 md 文件；**节点（① 设计故事 / 1.1 人物 / ② 写剧本…）改的是声明本身**：
  * 标题 / 编号 / 口径 / 注 / 产物 glob / 校验器 glob。
  * 之前只做了前一半，所以图上大部分节点是死的。
  *
@@ -2706,7 +2706,7 @@ function editDecl(root, declPath, fields) {
   try {
     decl = JSON.parse(readFileSync(abs, 'utf8'));
   } catch (e) {
-    throw new Error('工序声明不是合法 JSON，拒绝改写：' + String((e && e.message) || e));
+    throw new Error('项目声明不是合法 JSON，拒绝改写：' + String((e && e.message) || e));
   }
 
   // 定位到目标节点
@@ -2761,7 +2761,7 @@ function editDecl(root, declPath, fields) {
  * 每个操作都先备份 project.json，再整体重写（原子性靠"读-改-写"一次完成）。
  * ------------------------------------------------------------------ */
 
-/** 在工序树里按 key 找节点，并给出它所在的**数组**和下标（删除/插入要用）。 */
+/** 在节点树里按 key 找节点，并给出它所在的**数组**和下标（删除/插入要用）。 */
 function locateNode(stages, key) {
   const want = String(key ?? '');
   let found = null;
@@ -2951,7 +2951,7 @@ function mdInsideFilesGlob(root, all, mdRel) {
  *   · key 一个都不动 → 依赖、同步记录、工具的引用全部不受影响 ✓
  * 任何结构变更（增/删/移）之后都必须调它，否则画布上会出现
  * 「1.5 排在 1.4 前面」这种自相矛盾的顺序。
- * @param stages - 工序数组（就地改）
+ * @param stages - 节点数组（就地改）
  */
 function renumber(stages) {
   const walk = (list, prefix) => {
@@ -3469,7 +3469,7 @@ function structureOp(root, op) {
   try {
     decl = JSON.parse(readFileSync(abs, 'utf8'));
   } catch (e) {
-    throw new Error('工序声明读不了，拒绝改结构：' + String((e && e.message) || e));
+    throw new Error('项目声明读不了，拒绝改结构：' + String((e && e.message) || e));
   }
   if (!Array.isArray(decl.stages)) throw new Error('project.json 里没有 stages 数组');
 
@@ -3486,7 +3486,7 @@ function structureOp(root, op) {
      * 它原来是无条件挂在画布最右边的 UI 节点，没有声明 ⇒ 每个新片一开就有。
      * 现在改成**每部片自己决定**：project.json 里 `clip: true` 才挂，
      * 由画布上「分镜脚本」节点的 ＋ 菜单里那一项来开/关。
-     * 不是工序节点，所以不进 stages、不给 agent 工具。
+     * 不是节点，所以不进 stages、不给 agent 工具。
      */
     const on = op.value !== false;
     if (on) decl.clip = true; else delete decl.clip;
@@ -4416,7 +4416,7 @@ function writeProfileBaseURL(file, url) {
  * ------------------------------------------------------------------ */
 
 /**
- * 读一份工序声明的原始对象（不解析工序树）。
+ * 读一份项目声明的原始对象（不解析节点树）。
  * @param declPath .film/project.json 的绝对路径
  * @returns `{ decl }` 或 `{ error }`
  */
@@ -4424,7 +4424,7 @@ function readDecl(declPath) {
   try {
     return { decl: JSON.parse(readFileSync(declPath, 'utf8')) };
   } catch (e) {
-    return { error: '工序声明不是合法 JSON：' + String((e && e.message) || e) };
+    return { error: '项目声明不是合法 JSON：' + String((e && e.message) || e) };
   }
 }
 
@@ -4471,11 +4471,11 @@ function discoverProjects(roots, explicit) {
 }
 
 /* ------------------------------------------------------------------ *
- * 工序树
+ * 节点树
  * ------------------------------------------------------------------ */
 
 /**
- * 一段工序的产物状态。
+ * 一段节点的产物状态。
  * @param outputs 已解析的产物数组
  * @returns 'ok' 全有 / 'partial' 部分有 / 'missing' 全无 / 'na' 未声明产物
  */
@@ -4498,7 +4498,7 @@ function aggregate(children) {
 }
 
 /**
- * 递归构造一段工序。
+ * 递归构造一段节点。
  * @param root 项目根
  * @param raw project.json 里的一个 stage 对象
  * @param path 本节点在树里的路径（用来生成稳定 id，供画布引用）
@@ -4620,8 +4620,8 @@ function buildStage(root, raw, path, dp, parentGroup, parentRole) {
   const no = String(raw?.no ?? '');
   const id = path + ':' + (no || String(raw?.title ?? ''));
   /**
-   * 这个节点的授权组：自己声明了就用自己（**工序**），否则继承父工序（**子层**）。
-   * 父工序自己也没写 group 时，按父角色的组提示兜底（否则老片子的子节点会全掉进 story）。
+   * 这个节点的授权组：自己声明了就用自己（**节点**），否则继承父节点（**子层**）。
+   * 父节点自己也没写 group 时，按父角色的组提示兜底（否则老片子的子节点会全掉进 story）。
    */
   const grp = raw?.group ? String(raw.group) : String(parentGroup || groupHintForRole(parentRole));
   /** 层级角色（R47）：画布靠它过滤 ＋ 菜单。 */
@@ -4680,7 +4680,7 @@ function buildStage(root, raw, path, dp, parentGroup, parentRole) {
    *        而"世界观"三个字本身下面是不应该有其他东西的」
    *
    * `buildContent` 会把一个文件里的每个 `##`/`###` 切成一个"内容节点" ——
-   * 那是**同一份文档的小节**，不是工序，更不是能随便往里加东西的节点 ✗
+   * 那是**同一份文档的小节**，不是节点，更不是能随便往里加东西的节点 ✗
    * ⇒ 画布只画 `children`（真节点）；这些小节只作为正文的一部分显示。
    *   为了编辑不丢结构，这里把**整份文件原文**带出去（fileText），
    *   客户端把它当这个节点的正文显示与编辑，写回时整份重写。
@@ -4728,7 +4728,7 @@ function buildStage(root, raw, path, dp, parentGroup, parentRole) {
     /* 只读节点（2026-11-12 的「大纲」）：内容由 agent 派生写入，用户不手改 ⇒ 画布不给编辑入口 */
     readonly: !!(tplOfNode && tplOfNode.readOnly),
     note: raw?.note ? String(raw.note) : '',
-    // 子层没有自己的 group 就**继承父工序的** —— 不然跨组闸门对子层形同虚设
+    // 子层没有自己的 group 就**继承父节点的** —— 不然跨组闸门对子层形同虚设
     group: grp,
     dependsOn: Array.isArray(raw?.dependsOn) ? raw.dependsOn.map(String) : [],
     status,
@@ -4958,7 +4958,7 @@ function indexByKey(stages) {
  * 兼容两种写法（老数据写编号 `"1.3"`、新数据写 key `"k1-3"`）：
  * 能对上 key 的原样保留，否则按编号查表换成 key。
  * 查不到的**留原样** —— 让错别字在画布上显形，而不是被静默吞掉。
- * @param stages - 工序树
+ * @param stages - 节点树
  */
 function resolveDepKeys(stages) {
   const byNo = indexByNo(stages);
@@ -8863,12 +8863,12 @@ function viewContextText() {
       '',
       '**结构是死的（2026-12-02 用户定，硬规矩）**：',
       '- 一张卡只有六样：身份 / 外貌 / 服装 / 性格 / 参考图 / 音色。**不许建任何其他节点** ——',
-      '  不许加"随身物""关系网""道具""备注"之类的新节点，不许建工序，不许提结构提案。',
+      '  不许加"随身物""关系网""道具""备注"之类的新节点，不许建节点，不许提结构提案。',
       '  手动入口已经拆掉了，你手里也没有能建节点的工具 ⇒ **不要建议用户"加个节点"**，更不要假装加过。',
       '- 片场的项目工具（filmflow_board / filmflow_node / filmflow_apply / filmflow_write / filmflow_sync / filmflow_units / filmflow_set_media / filmflow_ref / filmflow_search / filmflow_templates）在角色卡里**一律不可用**，调用会被拒绝。别硬调。',
       '- 要了解这张卡：用 `filmflow_card` 读（只读，能拿到全部字段）。',
       '- **不要替用户改卡**：卡的正文由用户在画布上直接改（点节点写正文，图片 / 音色用节点上的按钮）。你可以指出问题、给建议，但不要假装改过。',
-      '- 谈的是"这个人"：小传、外形、服装、性格、说话方式、和其他角色的关系。不要谈工序、分镜、生图流程。',
+      '- 谈的是"这个人"：小传、外形、服装、性格、说话方式、和其他角色的关系。不要谈节点、分镜、生图流程。',
     ].join('\n');
   }
   if (cur) {
@@ -9413,7 +9413,7 @@ async function ensureAgentOnce(ctx, projectRoot, cwd, log) {
        *   · 系统提示词 3392 字符，开头是 `You are a coding agent powered by the deepseek-flash model.`
        *   · 里面写着「全局记忆使用规则 / kb_search / session_search」—— **它没有那些工具**
        *     （它自己的 reasoning：I don't have kb_search tool in my function list!）
-       *   · 关于片子、工序、两条硬规矩：「片场」0 次、"AGENTS.md" 0 次、「两条硬规矩」0 次
+       *   · 关于片子、节点、两条硬规矩：「片场」0 次、"AGENTS.md" 0 次、「两条硬规矩」0 次
        *   · `E:\filmflow\AGENTS.md` **从头到尾一次都没注入过**
        *     （注入标记 `Instructions from` × 0；而对照的主会话里是 × 1）
        *
@@ -10076,7 +10076,7 @@ function pauseAgent(projectRoot, log) {
  * 这是一个**自足的页面**（原生 JS，不用 React、不依赖 DSH 的浏览器运行时）——
  * 因为它要能在独立窗口里打开。数据全走插件自己的 HTTP 路由。
  *
- * ⚠️ 目前"点进项目"是**跳到 DSH 里的工序页**，不是内嵌大画布。
+ * ⚠️ 目前"点进项目"是**跳到 DSH 里的节点页**，不是内嵌大画布。
  *    内嵌画布要么把画布用原生 JS 重写一遍，要么逆向 `__DSH_BOOT__` 那套模块清单 ——
  *    两条都是独立的大工程，没做。
  */
@@ -10141,7 +10141,7 @@ function appPageHtml(token) {
 </style></head><body>
 <header>
   <h1>片场</h1>
-  <span class="sub">影片制作工序工作台 · 项目资产</span>
+  <span class="sub">影片制作工作台 · 项目资产</span>
   <span class="sp"></span>
   <button id="cfg" style="display:none;padding:5px 12px;font-size:12px">⚙ 设置</button>
 </header>
@@ -10196,7 +10196,7 @@ function render(st){
     var a = document.createElement('a');
     a.className = 'card';
     a.href = '/filmflow/project?root=' + encodeURIComponent(p.root || '');
-    var tags = '<span class="tag">' + (p.stages||[]).length + ' 道工序</span>';
+    var tags = '<span class="tag">' + (p.stages||[]).length + ' 个顶层节点</span>';
     if (p.pendingProposals) tags += '<span class="tag warn">' + p.pendingProposals + ' 条待确认提案</span>';
     if (stale) tags += '<span class="tag warn">' + stale + ' 个节点待处理</span>';
     else tags += '<span class="tag ok">没有待处理</span>';
@@ -10599,7 +10599,7 @@ function projectPageHtml(writeToken) {
   /* 叶子节点（条目 / 文件）稍微轻一点，让层级的轻重看得出来 */
   /* 叶子：纯文字、略小、次要色 */
   .node.leaf,.node.content{font-size:12.5px;background:transparent;border:none;color:rgba(27,28,31,.72);padding:1px 2px}
-  /* 中间层（工序/子层）：有框、字号更大 —— 这是参照图的层级感来源 */
+  /* 中间层（节点/子层）：有框、字号更大 —— 这是参照图的层级感来源 */
   .node.stage{font-weight:600;font-size:13.5px;border:none;background:transparent;padding:1px 2px}
   /* ★ 设置弹窗 */
   #cfgbox{position:fixed;left:0;top:0;right:0;bottom:0;background:rgba(0,0,0,.32);
@@ -10759,7 +10759,7 @@ function draw(){
     w.appendChild(top);
     applyView();
     /* 第一次画完自动适应窗口 —— 树朝右长、窗口窄的时候，
-       不 fit 的话工序全在屏幕外，用户看到的是"画布是空的"。 */
+       不 fit 的话节点全在屏幕外，用户看到的是"画布是空的"。 */
     if (!window.__ffFitted) {
       window.__ffFitted = true;
       setTimeout(function(){ try { fit(); } catch (e) {} }, 0);
@@ -11145,7 +11145,7 @@ function openCard(n){
    * **text 也没补** ⇒ 卡片正文永远是空的 ✗（用户 2026-10-19 截图：agent 说"1.1 正文 867 字"，
    * 卡片里却是空白 ✗）
    *
-   * 成因：全页面只有**根节点**被塞了 ref（ref: p），工序/子层节点走
+   * 成因：全页面只有**根节点**被塞了 ref（ref: p），节点/子层节点走
    * branch(n) → nodeEl(n)，n.ref 是 undefined ⇒ c = {} ⇒ **所有字段都是空的** ✗
    *
    * 而节点自己**什么都有**（服务端实测：src / text / role / title / line / via / whole …）。
@@ -11154,14 +11154,14 @@ function openCard(n){
    */
   var c = Object.assign({}, n.ref || {}, n);
   /*
-   * ★★★ **补 src：工序节点的源文件挂在【节点自己】身上，不在 n.ref 里。**
+   * ★★★ **补 src：节点的源文件挂在【节点自己】身上，不在 n.ref 里。**
    *
    * 用户 2026-10-16 报的：「1.3 事实层 → 保存到文件 → 写回失败：
    *   这个文件没在 project.json 的 md / files 里声明过，拒绝写入:」（冒号后面是空的）
    * 而且卡片头上写着「（无源文件 · 这个节点没有正文可写）」
    *
    * 根因：全页面**只有根节点**被塞了 ref（另一处 ref: p），
-   * 工序/子层节点走 branch(n) → nodeEl(n)，n.ref 是 undefined
+   * 节点/子层节点走 branch(n) → nodeEl(n)，n.ref 是 undefined
    * ⇒ c = {} ⇒ c.src 空 ⇒ 头上显示"无源文件" ✗
    * ⇒ 保存时 src: c.src 送出去也是空 ✗ ⇒ 宿主护栏拒绝写入 ✗
    *
@@ -11239,7 +11239,7 @@ document.getElementById('csave').onclick = function(){
    * **text 也没补** ⇒ 卡片正文永远是空的 ✗（用户 2026-10-19 截图：agent 说"1.1 正文 867 字"，
    * 卡片里却是空白 ✗）
    *
-   * 成因：全页面只有**根节点**被塞了 ref（ref: p），工序/子层节点走
+   * 成因：全页面只有**根节点**被塞了 ref（ref: p），节点/子层节点走
    * branch(n) → nodeEl(n)，n.ref 是 undefined ⇒ c = {} ⇒ **所有字段都是空的** ✗
    *
    * 而节点自己**什么都有**（服务端实测：src / text / role / title / line / via / whole …）。
@@ -11254,7 +11254,7 @@ document.getElementById('csave').onclick = function(){
    * 一点保存却仍然报「这个文件没在 project.json 的 md / files 里声明过，拒绝写入:」
    * （冒号后空）✗ —— 因为**保存处理器是另一个闭包，它自己又 n.ref || {} 了一遍** ✗
    *
-   * 工序/子层节点没有 ref（全页面只有根节点有），src 挂在**节点自己**身上。
+   * 节点/子层节点没有 ref（全页面只有根节点有），src 挂在**节点自己**身上。
    */
   var msg = document.getElementById('msg'); msg.className=''; msg.textContent='保存中…';
   /*
@@ -11541,7 +11541,7 @@ function buildProject(projectRoot) {
   const declPath = join(projectRoot, DECL);
 
   if (!existsSync(declPath)) {
-    return { ok: false, root: projectRoot, error: '找不到工序声明：' + declPath, stages: [] };
+    return { ok: false, root: projectRoot, error: '找不到项目声明：' + declPath, stages: [] };
   }
 
   const { decl, error: parseError } = readDecl(declPath);
@@ -11775,7 +11775,7 @@ export function apply(ctx, config) {
   /*
    * ★★ **当前正在做的片**（2026-10-20，新架构必需）
    *
-   * 片场现在就是**一个** dsh web 进程：左边一栏是官方对话，右边一块是工序画布。
+   * 片场现在就是**一个** dsh web 进程：左边一栏是官方对话，右边一块是画布。
    * 画布上有选片下拉 —— 用户选哪部片，agent 的四把工具就必须只认那部片。
    *
    * 不给这个状态会出什么事（已经踩过一次）：`pickProjects()` 拿不到 `want`
@@ -13293,7 +13293,7 @@ function migrateProjectOnce(root) {
               return;
             }
 
-            // ---- 改声明（工序节点 / 子层 / 片名）----
+            // ---- 改声明（节点 / 子层 / 片名）----
             if (body?.target === 'decl') {
               try {
                 const r = editDecl(root, body.declPath, body.fields);
@@ -15567,7 +15567,7 @@ function migrateProjectOnce(root) {
               menu: menuTable(),
               /* 主从层（R52/R54/R56）：节点身份 + 它名下只收谁。画布用 parent.identity 查这张表 */
               identity: identityTable(),
-              /* 顶层能建什么（R57）：画布的「＋ 工序」用它过滤 */
+              /* 顶层能建什么（R57）：画布的「＋ 节点」用它过滤 */
               rootCanAdd: rootCanAddTemplates(readTemplates()),
               terminal: [...TERMINAL_ROLES],
             };
@@ -15694,7 +15694,7 @@ function migrateProjectOnce(root) {
                           + '**绑图只有用户能做**，你在回话里点一句即可，别自己补。') : ''))
                       : '');
                   wakeAgent(ctx, root, roots[0],
-                    composeWake(p0, what, affected, hint, '【片场插件】画布上的工序结构有变动（这次不是改正文）。'),
+                    composeWake(p0, what, affected, hint, '【片场插件】画布上的节点结构有变动（这次不是改正文）。'),
                     trace);
                 }
               } catch (e) {
@@ -16197,8 +16197,8 @@ function migrateProjectOnce(root) {
                 ? readPacks().find((p) => String(p.id) === packIdEarly) || null
                 : null;
               /*
-               * ★ 空白预设（2026-11-02 用户：「不要标准五道工序，新建一个空白预设」）：
-               *   选它 = **一道工序都不铺**，建出来就是空画布，自己在上面加。
+               * ★ 空白预设（2026-11-02 用户：「不要标准五个节点，新建一个空白预设」）：
+               *   选它 = **一个节点都不铺**，建出来就是空画布，自己在上面加。
                */
               const isBlank = !!(packMeta && packMeta.empty);
               if (isBlank) decl.stages = [];
@@ -16206,7 +16206,7 @@ function migrateProjectOnce(root) {
               decl.title = isBlank ? name : (name + ' · ' + (packMeta ? String(packMeta.title || '') : '对白悬疑片'));
               const baseFirst = String(decl.note || '').split('\n')[0];
               decl.note = isBlank
-                ? ('【这是什么项目】空白项目：工序自己在画布上加\n【这一部】' + name)
+                ? ('【这是什么项目】空白项目：节点自己在画布上加\n【这一部】' + name)
                 : ((packMeta
                   ? '【这是什么项目】' + String(packMeta.title || '') + '（预设：' + String(packMeta.id || '') + '）'
                     + (packMeta.note ? '\n【整体流程】' + String(packMeta.note) : '')
@@ -16221,7 +16221,7 @@ function migrateProjectOnce(root) {
               } catch (e) { trace('[新建片] 建正文文件失败：' + String((e && e.message) || e)); }
               /* 2026-11-20：不再预建 设定/剧本/视频提示词/音频提示词/tools —— 写到哪建到哪（见 applyPackTree 里的注释） */
               /*
-               * 骨架包：新建时选一套，就在标准五道工序之上再铺节点。
+               * 骨架包：新建时选一套，就在标准五个节点之上再铺节点。
                * 用 structureOp 逐个加（自带备份 / 编号重算 / 依赖连线），不是手写 JSON。
                */
               let packResult = null;
@@ -16606,15 +16606,15 @@ const pBool = (desc) => ({ type: 'boolean', description: desc });
         L.push('【项目说明】' + p.note);
       }
       /*
-       * ★ 空画布 / 跳步（2026-11-10 用户报 测试5）：空白骨架的项目一道工序都没有，
-       *   原来的报告里「工序」下面是空的、「下一步」照样让 agent 挑节点 —— 它只能自己发明，
+       * ★ 空画布 / 跳步（2026-11-10 用户报 测试5）：空白骨架的项目一个节点都没有，
+       *   原来的报告里「节点」下面是空的、「下一步」照样让 agent 挑节点 —— 它只能自己发明，
        *   于是先建了分镜脚本、后又建剧本，编号倒着来。
        *   ⇒ 这里直接把**起手顺序**写在报告里，空项目第一眼就能看到该按什么顺序铺。
        */
       const flat = roleEntriesOf(p.stages);
       if (!flat.length) {
         L.push('');
-        L.push('==== ⚠ 空画布：一道工序都没有 ====');
+        L.push('==== ⚠ 空画布：一个节点都没有 ====');
         L.push('  按这个顺序建，**别从分镜开始**（分镜是拆剧本拆出来的）：');
         L.push('  剧本 →（人物 / 世界观挂在剧本下面，从剧本里长出来）→ 场景 / 道具 / 画风 → 分镜脚本 →（再交生成单元）');
         L.push('  建法：filmflow_propose({struct:{op:"add", template:"script", title:"剧本"}, text:"<这一步的正文>", why:"…"})');
@@ -16631,7 +16631,7 @@ const pBool = (desc) => ({ type: 'boolean', description: desc });
         const written = flat.filter((e) => !isBoard(e) && /content/.test(String(e.role || '')) && textLen(e) > 0);
         if (boardNodes.length && !written.length) {
           L.push('');
-          L.push('⚠ **工序顺序反了**：分镜已经有了，但上游（剧本 / 人物 / 场景 / 道具）一格正文都没有。');
+          L.push('⚠ **节点顺序反了**：分镜已经有了，但上游（剧本 / 人物 / 场景 / 道具）一格正文都没有。');
           L.push('   → 分镜是拆剧本拆出来的。先把上游写出来，再回来拆镜头；空上游上排出来的镜头只能靠猜。');
         }
         /*
@@ -16767,7 +16767,7 @@ const pBool = (desc) => ({ type: 'boolean', description: desc });
       L.push('                                  它大概率是这部片建得早。内容不会被自动改 ——');
       L.push('                                  先按旧指令干活没问题，但要同步得让用户点头。');
       L.push('');
-      L.push('==== 工序 ====');
+      L.push('==== 节点 ====');
       for (const s of p.stages) dump(s, 0);
       /*
        * ★ **"下一步"** —— 用户 2026-10-19 问「如何让他明白工具的使用方法」。
@@ -16919,7 +16919,7 @@ const pBool = (desc) => ({ type: 'boolean', description: desc });
       reg({
         name: 'filmflow_board',
         description: [
-          '看这部片的全片工序图：每道工序的任务、产物路径、**正文有没有内容**、**哪些节点过期**、**媒体节点里有没有图/成片**。',
+          '看这部片的全片节点图：每个节点的任务、产物路径、**正文有没有内容**、**哪些节点过期**、**媒体节点里有没有图/成片**。',
           '',
           '**必须调**：每次任务的第一步（先看全貌再动手）；你准备改任何内容之前；用户问"做到哪了"时。',
           '**不必调**：本轮已经调过、且期间没人改过画布 —— 内容不会变。',
