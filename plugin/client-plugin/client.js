@@ -1249,215 +1249,6 @@ function buildEditNode(root) {
   return node;
 }
 
-function renderCardCanvas(card, host, onDone) {
-  const el2 = (tag, cls, text) => {
-    const d = document.createElement(tag);
-    if (cls) d.className = cls;
-    if (text != null) d.textContent = String(text);
-    return d;
-  };
-  const toast = (msg, tone) => {
-    try {
-      let bar = document.getElementById("ff-toast");
-      if (!bar) {
-        bar = document.createElement("div");
-        bar.id = "ff-toast";
-        bar.style.cssText = "position:fixed;left:50%;transform:translateX(-50%);top:18px;z-index:100000;padding:9px 14px;border-radius:8px;font-size:13px;color:#eee;background:#1f1f24;border:1px solid rgba(255,255,255,.18);box-shadow:0 10px 30px rgba(0,0,0,.45);max-width:80vw";
-        document.body.append(bar);
-      }
-      bar.textContent = String(msg || "");
-      bar.style.borderColor = tone === "ok" ? "var(--dsw-alias-state-success-primary,#3fb950)" : "var(--dsw-alias-state-error-primary,#f85149)";
-      bar.style.display = "block";
-      clearTimeout(bar._t);
-      bar._t = setTimeout(() => { try { bar.style.display = "none"; } catch { /* 忽略 */ } }, tone === "ok" ? 6000 : 12000);
-    } catch { /* 提示失败不影响功能 */ }
-  };
-  const api = async (body) => {
-    const tok = await (await fetch("/filmflow/token", { headers: { accept: "application/json" } })).json();
-    const r = await fetch("/filmflow/library", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-filmflow-token": String((tok && tok.token) || "") },
-      body: JSON.stringify(body),
-    });
-    const j = await r.json().catch(() => null);
-    if (!r.ok || !j || !j.ok) throw new Error((j && j.error) || ("HTTP " + r.status));
-    return j;
-  };
-
-  let c = JSON.parse(JSON.stringify(card || {}));
-  const mask = el2("div");
-  mask.style.cssText = "position:relative;display:flex;flex-direction:column;height:100%;min-height:0;background:transparent";
-  const bar = el2("div");
-  bar.style.cssText = "flex:none;display:flex;align-items:center;gap:10px;padding:10px 16px;border-bottom:1px solid rgba(255,255,255,.1);color:#eee;font-size:13px";
-  const nameInp = el2("input");
-  nameInp.value = String(c.name || "");
-  nameInp.style.cssText = "font:inherit;font-weight:600;background:transparent;border:1px solid transparent;border-radius:6px;padding:3px 6px;color:#eee;min-width:120px";
-  nameInp.title = "角色名字（改完点空白处保存）";
-  const meta = el2("span", undefined, "角色卡 · 只有这个角色自己的东西");
-  meta.style.cssText = "opacity:.55";
-  const bClose = el2("button", "ff-btn", "关闭");
-  bClose.style.marginLeft = "auto";
-  bar.append(el2("span", "ff-docs-hd", "角色库"), nameInp, meta, bClose);
-  const stage = el2("div");
-  stage.style.cssText = "flex:1;overflow:auto;padding:36px 40px";
-  mask.append(bar, stage);
-  host.innerHTML = "";
-  host.append(mask);
-
-  const close = () => { if (typeof onDone === "function") onDone(); };
-  bClose.addEventListener("click", close);
-
-  const save = async (patch) => {
-    Object.assign(c, patch);
-    try { await api({ action: "save", card: Object.assign({ id: c.id }, patch) }); }
-    catch (e) { toast("保存失败：" + String((e && e.message) || e)); }
-  };
-  nameInp.addEventListener("change", () => { const v = nameInp.value.trim(); if (v) save({ name: v }); });
-
-  const mkNode = (title, bodyEl, extraClass) => {
-    const n = el2("div", "ff-node " + (extraClass || ""));
-    const hd = el2("div", "ff-node-hd");
-    hd.append(el2("span", "ff-node-t", title));
-    const bd = el2("div", "ff-node-bd");
-    bd.append(bodyEl);
-    n.append(hd, bd);
-    return n;
-  };
-
-  const textNode = (title, key) => {
-    const ta = el2("textarea");
-    ta.value = String(c[key] || "");
-    ta.rows = 3;
-    ta.style.cssText = "width:100%;box-sizing:border-box;padding:6px 8px;border-radius:6px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.05);color:#ddd;font:inherit;resize:vertical";
-    ta.addEventListener("change", () => save({ [key]: ta.value }));
-    return mkNode(title, ta);
-  };
-
-  const imgNode = () => {
-    const wrap = el2("div");
-    wrap.style.cssText = "display:flex;flex-direction:column;gap:8px";
-    const grid = el2("div");
-    grid.style.cssText = "display:flex;gap:8px;flex-wrap:wrap";
-    for (const im of (c.images || [])) {
-      const cell = el2("div");
-      cell.style.cssText = "position:relative";
-      const img = el2("img");
-      img.src = "/filmflow/library?action=file&id=" + encodeURIComponent(c.id) + "&f=" + encodeURIComponent(im.file);
-      img.style.cssText = "width:120px;height:120px;object-fit:cover;border-radius:6px;border:1px solid rgba(255,255,255,.12)";
-      const del = el2("button", "ff-btn w", "✕");
-      del.title = "删掉这张";
-      del.style.cssText = "position:absolute;right:2px;top:2px;padding:0 5px;font-size:12px;line-height:1.4";
-      del.addEventListener("click", async (ev) => {
-        ev.stopPropagation();
-        if (!confirm("从卡里删掉这张图？")) return;
-        try {
-          const j = await api({ action: "removeFile", id: c.id, file: im.file });
-          c.images = (j.card && j.card.images) || [];
-          render();
-        } catch (e) { toast("删除失败：" + String((e && e.message) || e)); }
-      });
-      cell.append(img, del);
-      grid.append(cell);
-    }
-    if (!(c.images || []).length) grid.append(el2("div", undefined, "（还没有图）"));
-    const bAdd = el2("button", "ff-btn", "＋ 图片");
-    const inp = el2("input");
-    inp.type = "file";
-    inp.accept = "image/*";
-    inp.multiple = true;
-    inp.style.display = "none";
-    bAdd.addEventListener("click", () => inp.click());
-    inp.addEventListener("change", async () => {
-      try {
-        for (const f of Array.from(inp.files || [])) {
-          const data = await new Promise((resolve, reject) => {
-            const r = new FileReader();
-            r.onload = () => resolve(String(r.result || "").split(",")[1] || "");
-            r.onerror = () => reject(new Error("读文件失败"));
-            r.readAsDataURL(f);
-          });
-          const j = await api({ action: "addFile", id: c.id, kind: "image", filename: f.name, data });
-          c.images = (j.card && j.card.images) || c.images;
-        }
-        render();
-      } catch (e) { toast("加图失败：" + String((e && e.message) || e)); }
-    });
-    wrap.append(grid, bAdd, inp);
-    return mkNode("参考图", wrap);
-  };
-
-  const voiceNode = () => {
-    const wrap = el2("div");
-    wrap.style.cssText = "display:flex;flex-direction:column;gap:8px";
-    if (c.voice) {
-      const a = el2("audio");
-      a.controls = true;
-      a.src = "/filmflow/library?action=file&id=" + encodeURIComponent(c.id) + "&f=" + encodeURIComponent(c.voice.file);
-      a.style.cssText = "width:100%";
-      wrap.append(a);
-    } else {
-      wrap.append(el2("div", undefined, "（还没有音色）"));
-    }
-    const row = el2("div");
-    row.style.cssText = "display:flex;gap:8px";
-    const bSet = el2("button", "ff-btn", c.voice ? "替换音色" : "＋ 音色");
-    const inp = el2("input");
-    inp.type = "file";
-    inp.accept = "audio/*";
-    inp.style.display = "none";
-    bSet.addEventListener("click", () => inp.click());
-    inp.addEventListener("change", async () => {
-      try {
-        const f = (inp.files || [])[0];
-        if (!f) return;
-        const data = await new Promise((resolve, reject) => {
-          const r = new FileReader();
-          r.onload = () => resolve(String(r.result || "").split(",")[1] || "");
-          r.onerror = () => reject(new Error("读文件失败"));
-          r.readAsDataURL(f);
-        });
-        const j = await api({ action: "addFile", id: c.id, kind: "voice", filename: f.name, data });
-        c.voice = j.card && j.card.voice;
-        render();
-      } catch (e) { toast("音色失败：" + String((e && e.message) || e)); }
-    });
-    row.append(bSet, inp);
-    if (c.voice) {
-      const bDel = el2("button", "ff-btn w", "删音色");
-      bDel.addEventListener("click", async () => {
-        if (!confirm("删掉音色？")) return;
-        try { const j = await api({ action: "removeFile", id: c.id, kind: "voice" }); c.voice = null; render(); }
-        catch (e) { toast("删除失败：" + String((e && e.message) || e)); }
-      });
-      row.append(bDel);
-    }
-    wrap.append(row);
-    return mkNode("音色", wrap);
-  };
-
-  const render = () => {
-    stage.innerHTML = "";
-    const rootCol = el2("div");
-    rootCol.style.cssText = "display:flex;flex-direction:column;gap:10px;min-width:260px";
-    const info = el2("div");
-    info.style.cssText = "font-size:12px;color:#aaa";
-    info.textContent = "图 " + ((c.images || []).length) + " · " + (c.voice ? "有音色" : "无音色") + (c.from && c.from.project ? "　来自 " + c.from.project : "");
-    rootCol.append(mkNode(String(c.name || "人物"), info));
-    const col = el2("div");
-    col.style.cssText = "display:flex;flex-direction:column;gap:16px;max-width:520px";
-    col.append(textNode("身份", "identity"), textNode("外貌", "appearance"), textNode("服装", "costume"), textNode("性格", "personality"), imgNode(), voiceNode());
-    stage.append(rootCol, col);
-  };
-  render();
-}
-/*
- * 定义处立刻挂到 window（2026-11-30）。
- * 为什么：这个函数和用到它的 React 组件（CardCanvasHost）**不保证在同一个作用域**里，
- * 实测点击后报 "renderCardCanvas is not defined" —— 卡片点了没反应就是这个。
- * 定义处和声明同一作用域，挂 global 必然成功；调用处再退回 global，作用域怎么切都不断。
- */
-try { window.__ffRenderCardCanvas = renderCardCanvas; } catch { /* 非浏览器环境 */ }
-
 /**
  * 把一张人物卡折成**项目形状**的 state（2026-11-30 用户：画布格式要跟正常项目完全一样）。
  *
@@ -1467,22 +1258,37 @@ try { window.__ffRenderCardCanvas = renderCardCanvas; } catch { /* 非浏览器�
  * @param card - /filmflow/library?action=list 里的一张卡
  * @returns 项目对象（root = `card:<id>`）
  */
+/** 卡的文字 → `## 文字块`（行号按 md 原文件算，供按行写回）。 */
+function cardSectionsOf(text) {
+  const out = [];
+  const lines = String(text || "").replace(/\r\n/g, "\n").split("\n");
+  let cur = null;
+  for (let i = 0; i < lines.length; i++) {
+    const m = lines[i].match(/^##\s+(.*)$/);
+    if (m) { if (cur) out.push(cur); cur = { title: m[1].trim(), body: [], line: i + 1 }; continue; }
+    if (cur) cur.body.push(lines[i]);
+  }
+  if (cur) out.push(cur);
+  return out.map((s) => ({ title: s.title, body: s.body.join("\n").trim(), line: s.line }));
+}
+
+/**
+ * 把一张人物卡折成**项目形状**的 state（2026-11-30 用户：画布格式要跟正常项目完全一样）。
+ * 2026-12-08 用户：「库里的交互模式应该和画布上一致」⇒ 卡本身就是一个**角色模块**：
+ * 一个节点 + 一个 md（`## 文字块`）+ 图片/音色两个固定媒体子节点。
+ * @param card - /filmflow/library?action=list 里的一张卡
+ * @returns 项目对象（root = `card:<id>`）
+ */
 function cardProject(card) {
   const c = card || {};
-  const FIELDS = [
-    ["身份", "identity", "identity"],
-    ["外貌", "appearance", "appearance"],
-    ["服装", "costume", "costume"],
-    ["性格", "personality", "personality"],
-  ];
-  const textNode = ([title, field, tpl]) => {
-    const body = String(c[field] || "");
-    return {
-      key: title, title, template: tpl, nodeRole: "content",
-      /* src 也填字段名：startEdit 保存时按它回写（宿主按 src 认字段） */
-      src: title, line: 0, whole: true,
-      text: body, fileText: body, pseudo: false, children: [],
-    };
+  const text = String(c.text || "");
+  const sections = Array.isArray(c.sections) ? c.sections : cardSectionsOf(text);
+  const shape = {
+    kind: "list", item: "文字块",
+    fields: [
+      { key: "title", label: "文字块", type: "line" },
+      { key: "body", label: "内容", type: "text" },
+    ],
   };
   const imgNode = {
     key: "参考图", title: String(c.name || "人物") + "·参考图",
@@ -1507,8 +1313,24 @@ function cardProject(card) {
     },
     mediaImages: [], children: [],
   };
-  /* 用户自己加的节点（2026-11-30 方案 B）：文字 / 再来一组参考图 / 再来一条音色 */
+  const moduleNode = {
+    key: "card", title: String(c.name || "人物"), no: "",
+    template: "character-module", nodeRole: "content", identity: "character-module",
+    src: "角色.md", line: 0, whole: true, text, fileText: text,
+    shape, shapeOk: true,
+    doc: { kind: "list", itemLabel: "文字块", fields: shape.fields, items: sections.map((s) => ({ title: s.title, body: s.body })) },
+    content: sections.map((s, i) => ({
+      key: "sec:" + i, title: s.title, role: "", src: "角色.md", line: Number(s.line) || 0,
+      whole: false, via: "md", text: s.title + "\n\n" + s.body, pseudo: true,
+      doc: { kind: "item", itemLabel: "文字块", fields: shape.fields, values: { title: s.title, body: s.body }, index: i },
+      shapeOk: true, children: [],
+    })),
+    children: [imgNode, voiceNode],
+    canAdd: [], kind: "",
+  };
+  /* 老卡 extras 里的图/音节点保留（文字类已经在迁移时并进 md，不再渲染） */
   const extraStages = (Array.isArray(c.extras) ? c.extras : []).map((x) => {
+    if (String(x.kind) !== "image" && String(x.kind) !== "audio") return null;
     const base = {
       key: "x:" + x.id, title: String(x.title || "补充"),
       cardExtra: true, src: "x:" + x.id, children: [],
@@ -1523,28 +1345,24 @@ function cardProject(card) {
         })),
       });
     }
-    if (String(x.kind) === "audio") {
-      return Object.assign(base, {
-        kind: "media", template: "media-audio", nodeRole: "gen-audio",
-        media: {
-          type: "audio", model: "", prompt: "", status: "idle",
-          latest: x.voice
-            ? { src: "/filmflow/library?action=file&id=" + encodeURIComponent(c.id) + "&f=" + encodeURIComponent(x.voice.file), bytes: 0, file: String(x.voice.file || "") }
-            : null,
-        },
-        mediaImages: [],
-      });
-    }
-    const body = String(x.text || "");
-    return Object.assign(base, { text: body, fileText: body, whole: true, pseudo: false });
-  });
+    return Object.assign(base, {
+      kind: "media", template: "media-audio", nodeRole: "gen-audio",
+      media: {
+        type: "audio", model: "", prompt: "", status: "idle",
+        latest: x.voice
+          ? { src: "/filmflow/library?action=file&id=" + encodeURIComponent(c.id) + "&f=" + encodeURIComponent(x.voice.file), bytes: 0, file: String(x.voice.file || "") }
+          : null,
+      },
+      mediaImages: [],
+    });
+  }).filter(Boolean);
   return {
     id: "card:" + c.id,
     root: "card:" + c.id,
     title: String(c.name || "人物"),
     declPath: "",
     agent: null, pendingProposals: [], feed: [], agentMsgs: [],
-    stages: FIELDS.map(textNode).concat([imgNode, voiceNode], extraStages),
+    stages: [moduleNode].concat(extraStages),
   };
 }
 
@@ -6040,15 +5858,25 @@ function openImageNodePicker(n, mode) {
 					del.addEventListener("click", (ev) => { ev.stopPropagation(); structure({ type: "delete", key: n.key }); });
 					ops.append(up, down, del);
 					if (!LOCKED) d.append(ops);
-					else if (n.cardExtra && CARD) {
-						/* 角色卡：**不给 ＋**（2026-12-02 用户：「角色库里面不能建其他多余的节点」）。
-						 * 只剩一个 ✕，用来清掉早先加的额外节点。 */
+					else if (CARD) {
+						/*
+						 * 角色卡（2026-12-08 用户：「库里的交互模式应该和画布上一致」）：
+						 * 模块可以「＋块」；老 extras 节点保留一个 ✕。其它结构操作不给。
+						 */
 						const opsC = el("span", "ff-node-ops");
-						const delC = el("button", "ff-op", "✕");
-						delC.title = "把这个节点从角色卡里删掉";
-						delC.addEventListener("click", (ev) => { ev.stopPropagation(); removeCardExtra(n); });
-						opsC.append(delC);
-						d.append(opsC);
+						if (String(n.template || "") === "character-module") {
+							const addBlk = el("button", "ff-op", "＋块");
+							addBlk.title = "加一个文字块（卡里 角色.md 的一个 ## 小节）";
+							addBlk.addEventListener("click", (ev) => { ev.stopPropagation(); structure({ type: "appendSection", key: n.key }); });
+							opsC.append(addBlk);
+						}
+						if (n.cardExtra) {
+							const delC = el("button", "ff-op", "✕");
+							delC.title = "把这个节点从角色卡里删掉";
+							delC.addEventListener("click", (ev) => { ev.stopPropagation(); removeCardExtra(n); });
+							opsC.append(delC);
+						}
+						if (opsC.children.length) d.append(opsC);
 					}
 				} else {
 					d.className += " pseudo";
@@ -7098,6 +6926,32 @@ function openImageNodePicker(n, mode) {
 			async function runStructure(op) {
 				const root0 = activeRoot();
 				if (!root0) return undefined;
+				/*
+				 * 人物卡（2026-12-08）没有 project.json，结构操作走角色库：
+				 * 「＋块」= 追加 `## 文字块`，小节改名 = 改 md 标题，模块标题改名 = 改卡名。
+				 */
+				if (root0.startsWith("card:")) {
+					const id = root0.slice(5);
+					try {
+						if (op && op.type === "appendSection") {
+							const r = await post("/filmflow/library", { action: "appendSection", id, title: op.title || "新文字块" });
+							showNote("已加文字块：「" + String((r && r.section) || "") + "」", "ok");
+						} else if (op && op.type === "renameSection") {
+							await post("/filmflow/library", { action: "renameSection", id, title: String(op.title || ""), newTitle: String(op.newTitle || "") });
+						} else if (op && op.type === "rename") {
+							await post("/filmflow/library", { action: "save", card: { id, name: String(op.title || "") } });
+						} else {
+							showNote("卡片上不支持这个结构操作");
+							return undefined;
+						}
+						SIG.tree = "";
+						await load();
+						return { ok: true };
+					} catch (e) {
+						showNote("没改成：" + String((e && e.message) || e));
+						return undefined;
+					}
+				}
 				let r;
 				try {
 					r = await post("/filmflow/structure", { root: root0, op });
@@ -9937,22 +9791,6 @@ function openImageNodePicker(n, mode) {
 			});
 		}
 
-
-		function CardCanvasHost(props) {
-			const box = react.useRef(null);
-			react.useEffect(() => {
-				const node = box.current;
-				if (!node) return undefined;
-				try {
-					const fn = (typeof renderCardCanvas === "function") ? renderCardCanvas : window.__ffRenderCardCanvas;
-					if (typeof fn !== "function") throw new Error("卡片画布函数没挂上（作用域问题）");
-					fn(props.card, node, props.onDone);
-				}
-				catch (e) { node.textContent = "画布没渲出来：" + String((e && e.message) || e); }
-				return () => { try { node.innerHTML = ""; } catch { /* 忽略 */ } };
-			}, [props.card && props.card.id]);
-			return h("div", { ref: box, style: { flex: "1 1 auto", minWidth: 0, minHeight: 0, display: "flex", flexDirection: "column" } });
-		}
 
 		function AssetsOverlay() {
 			const screen = useScreen();

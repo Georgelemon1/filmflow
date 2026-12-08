@@ -54,6 +54,203 @@ function writeCard(dir, card) {
   writeFileSync(join(dir, 'card.json'), JSON.stringify(card, null, 2) + '\n', 'utf8');
 }
 
+/* ── 卡片正文 = 一个 md（2026-12-08 用户：「库里的交互模式应该和画布上一致」）────────
+ *
+ * 和项目里的「角色模块」同构：`characters/<id>/角色.md`，文字块 = `## 小节`；
+ * card.json 只留名字/别名/来源/图/音这些元数据。老的四个字段卡由 migrateCards() 转过来。
+ */
+const CARD_TEXT = '角色.md';
+
+/** md → [{title, body, line}]（只认 `##`；其余标题在写入时降成加粗，不在这里处理）。 */
+export function parseCardSections(text) {
+  const out = [];
+  const lines = String(text || '').replace(/\r\n/g, '\n').split('\n');
+  let cur = null;
+  for (let i = 0; i < lines.length; i++) {
+    const m = lines[i].match(/^##\s+(.*)$/);
+    if (m) {
+      if (cur) out.push(cur);
+      cur = { title: m[1].trim(), body: [], line: i + 1 };
+      continue;
+    }
+    if (cur) cur.body.push(lines[i]);
+  }
+  if (cur) out.push(cur);
+  const clean = (s) => {
+    const ls = [];
+    for (const l of s.body) {
+      const m = l.match(/^#{1,6}\s+(.*)$/);
+      ls.push(m ? '**' + m[1].trim() + '**' : l);
+    }
+    return ls.join('\n').trim();
+  };
+  return out.map((s) => ({ title: s.title, body: clean(s), line: s.line }));
+}
+
+/** [{title, body}] → 整份 md（`# 名字` + 每个文字块）。正文里的标题降成加粗，免得打断小节。 */
+export function renderCardMd(name, sections) {
+  const head = '# ' + (String(name || '').trim() || '未命名');
+  const parts = [head];
+  for (const s of sections || []) {
+    const body = String((s && s.body) || '')
+      .split(/\r?\n/)
+      .map((l) => {
+        const m = l.match(/^#{1,6}\s+(.*)$/);
+        return m ? '**' + m[1].trim() + '**' : l;
+      })
+      .join('\n')
+      .trim();
+    parts.push('## ' + (String((s && s.title) || '').trim() || '文字块') + '\n\n' + body);
+  }
+  return parts.join('\n\n').replace(/\n{3,}/g, '\n\n').trim() + '\n';
+}
+
+/** 卡的文字（真源）；老卡还没迁移时用旧字段拼一份（只读、不落盘）。 */
+export function cardTextOf(card) {
+  if (!card) return '';
+  const dir = card.dir || join(CARD_DIR, String(card.id || ''));
+  try { return readFileSync(join(dir, CARD_TEXT), 'utf8'); } catch { /* 老卡 */ }
+  const parts = ['# ' + String(card.name || '未命名')];
+  for (const [t, v] of [['身份', card.identity], ['外貌', card.appearance], ['服装', card.costume], ['性格', card.personality]]) {
+    if (String(v || '').trim()) parts.push('## ' + t + '\n\n' + String(v).trim());
+  }
+  for (const x of Array.isArray(card.extras) ? card.extras : []) {
+    if (String(x.kind || 'text') === 'text' && String(x.text || '').trim()) {
+      parts.push('## ' + String(x.title || '补充') + '\n\n' + String(x.text).trim());
+    }
+  }
+  return parts.join('\n\n') + '\n';
+}
+
+function mustCardDir(id) {
+  const dir = join(CARD_DIR, String(id || ''));
+  const card = readCard(dir);
+  if (!card) throw new Error('没有这张卡：' + id);
+  return { dir, card };
+}
+
+/** 写整份 md（备份上一版）。 */
+export function writeCardText(id, text) {
+  const { dir, card } = mustCardDir(id);
+  const p = join(dir, CARD_TEXT);
+  if (existsSync(p)) { try { copyFileSync(p, p + '.bak'); } catch { /* 备份失败不拦 */ } }
+  writeFileSync(p, String(text || ''), 'utf8');
+  card.updatedAt = new Date().toISOString();
+  writeCard(dir, card);
+  return { ok: true, card, text: String(text || ''), sections: parseCardSections(String(text || '')) };
+}
+
+/** 追加一个文字块。 */
+export function appendCardSection(id, title) {
+  const { dir } = mustCardDir(id);
+  const p = join(dir, CARD_TEXT);
+  let text = '';
+  try { text = readFileSync(p, 'utf8'); } catch { /* 老卡 */ }
+  const used = new Set(parseCardSections(text).map((s) => s.title));
+  const base = String(title || '新文字块').trim() || '新文字块';
+  let name = base;
+  for (let i = 2; used.has(name); i++) name = base + '-' + i;
+  const out = String(text || '').replace(/\s+$/, '') + '\n\n## ' + name + '\n\n';
+  return { ...writeCardText(id, out), section: name };
+}
+
+/** 改一个文字块的标题。 */
+export function renameCardSection(id, oldTitle, newTitle) {
+  const { dir, card } = mustCardDir(id);
+  const p = join(dir, CARD_TEXT);
+  let text = '';
+  try { text = readFileSync(p, 'utf8'); } catch { /* 空 */ }
+  const lines = String(text).split(/\r?\n/);
+  const from = String(oldTitle || '').trim();
+  const to = String(newTitle || '').trim();
+  if (!from || !to) throw new Error('原标题和新标题都要给');
+  let hit = -1;
+  for (let i = 0; i < lines.length; i++) {
+    const m = lines[i].match(/^##\s+(.*)$/);
+    if (m && m[1].trim() === from) { hit = i; break; }
+  }
+  if (hit < 0) throw new Error('这个卡里没有标题为「' + from + '」的文字块');
+  if (existsSync(p)) { try { copyFileSync(p, p + '.bak'); } catch { /* 忽略 */ } }
+  lines[hit] = '## ' + to;
+  const out = lines.join('\n');
+  writeFileSync(p, out, 'utf8');
+  card.updatedAt = new Date().toISOString();
+  writeCard(dir, card);
+  return { ok: true, card, sections: parseCardSections(out), before: from, title: to };
+}
+
+/** 改一个文字块的正文（按标题或按标题行号定位，和项目里 `## 小节` 一样只动那一段）。 */
+export function writeCardSection(id, opts) {
+  const { dir, card } = mustCardDir(id);
+  const p = join(dir, CARD_TEXT);
+  const raw = readFileSync(p, 'utf8');
+  const lines = raw.split(/\r?\n/);
+  const wantTitle = String((opts && opts.title) || '').trim();
+  const wantLine = Number((opts && opts.line) || 0);
+  let hit = -1;
+  for (let i = 0; i < lines.length; i++) {
+    const m = lines[i].match(/^##\s+(.*)$/);
+    if (!m) continue;
+    if (wantTitle && m[1].trim() === wantTitle) { hit = i; break; }
+    if (!wantTitle && wantLine && i + 1 === wantLine) { hit = i; break; }
+  }
+  if (hit < 0) throw new Error('找不到要改的文字块' + (wantTitle ? '：「' + wantTitle + '」' : '（第 ' + wantLine + ' 行）'));
+  let end = lines.length;
+  for (let i = hit + 1; i < lines.length; i++) {
+    if (/^##\s+/.test(lines[i])) { end = i; break; }
+  }
+  const body = String((opts && opts.text) || '').trim();
+  const out = lines.slice(0, hit + 1).concat([''], body ? body.split(/\r?\n/) : [''], ['']).concat(lines.slice(end));
+  const text = out.join('\n').replace(/\n{3,}/g, '\n\n').replace(/\s+$/, '') + '\n';
+  if (existsSync(p)) { try { copyFileSync(p, p + '.bak'); } catch { /* 忽略 */ } }
+  writeFileSync(p, text, 'utf8');
+  card.updatedAt = new Date().toISOString();
+  writeCard(dir, card);
+  return { ok: true, card, sections: parseCardSections(text) };
+}
+
+/**
+ * 老卡迁移：四个字段 + 文字类 extras → `角色.md`；图类 extras 并进 images；音类留着。
+ * 幂等（已经有 md 的卡跳过）。
+ */
+export function migrateCards() {
+  let changed = 0;
+  const items = listCards().items || [];
+  for (const card of items) {
+    const dir = card.dir;
+    if (!dir || existsSync(join(dir, CARD_TEXT))) continue;
+    const sections = [];
+    for (const [title, key] of [['身份', 'identity'], ['外貌', 'appearance'], ['服装', 'costume'], ['性格', 'personality']]) {
+      if (String(card[key] || '').trim()) sections.push({ title, body: String(card[key]).trim() });
+    }
+    const keep = [];
+    for (const x of Array.isArray(card.extras) ? card.extras : []) {
+      const kind = String(x.kind || 'text');
+      if (kind === 'text') {
+        if (String(x.text || '').trim()) sections.push({ title: String(x.title || '补充'), body: String(x.text).trim() });
+      } else if (kind === 'image') {
+        for (const im of x.images || []) {
+          card.images = Array.isArray(card.images) ? card.images : [];
+          card.images.push({ file: String(im.file || ''), label: String(x.title || ''), sha: String(im.sha || ''), at: String(im.at || '') });
+        }
+      } else {
+        keep.push(x);
+      }
+    }
+    try {
+      copyFileSync(join(dir, 'card.json'), join(dir, 'card.json.bak-model2'));
+    } catch { /* 备份失败不拦 */ }
+    writeFileSync(join(dir, CARD_TEXT), renderCardMd(card.name, sections), 'utf8');
+    for (const k of ['identity', 'appearance', 'costume', 'personality']) delete card[k];
+    card.extras = keep;
+    card.schema = 2;
+    card.updatedAt = new Date().toISOString();
+    writeCard(dir, card);
+    changed += 1;
+  }
+  return changed;
+}
+
 /** 列全部人物卡（按更新时间倒序） */
 export function listCards() {
   ensure();
@@ -68,6 +265,9 @@ export function listCards() {
     card.id = e.name;
     /* 卡片目录的绝对路径：客户端要拿它当 DSH 工作区（一个人物一条会话，跟项目一样） */
     card.dir = dir;
+    /* 文字 = 角色.md（老卡还没迁移时用字段兜底拼一份，客户端拿到的永远是一个 md） */
+    card.text = cardTextOf(card);
+    card.sections = parseCardSections(card.text);
     out.push(card);
   }
   out.sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
@@ -76,7 +276,10 @@ export function listCards() {
 
 /**
  * 新建或更新一张卡。没有 id 时：同名卡直接并进去（避免重复建人）。
- * @param {{id?:string,name?:string,aliases?:any,identity?:string,appearance?:string,costume?:string,personality?:string,from?:object}} p
+ *
+ * 文字是 `角色.md`（2026-12-08 起）。`sections: [{title, body}]` 或 `text`（整份 md）
+ * 二选一；两个都没给时保留原文件。
+ * @param {{id?:string,name?:string,aliases?:any,sections?:Array,text?:string,from?:object}} p
  */
 export function saveCard(p) {
   ensure();
@@ -93,13 +296,11 @@ export function saveCard(p) {
     id = slug(name) + '-' + Date.now().toString(36);
     dir = join(CARD_DIR, id);
     card = {
-      id, name, aliases: [], identity: '', appearance: '', costume: '', personality: '',
-      images: [], voice: null, from: (p && p.from) || null, at: new Date().toISOString(),
+      id, name, aliases: [], images: [], voice: null, extras: [], from: (p && p.from) || null,
+      at: new Date().toISOString(), schema: 2,
     };
   }
-  for (const k of ['name', 'identity', 'appearance', 'costume', 'personality']) {
-    if (p && p[k] !== undefined) card[k] = safeText(p[k]);
-  }
+  if (p && p.name !== undefined) card.name = safeText(p.name) || card.name;
   if (p && p.aliases !== undefined) {
     card.aliases = Array.isArray(p.aliases)
       ? p.aliases.map(String).map((s) => s.trim()).filter(Boolean)
@@ -108,7 +309,22 @@ export function saveCard(p) {
   if (p && p.from) card.from = p.from;
   card.updatedAt = new Date().toISOString();
   writeCard(dir, card);
-  return { ok: true, card };
+
+  /* 文字：显式 sections/text 优先；都没有时，老卡按旧字段补一份（一次性） */
+  const mdPath = join(dir, CARD_TEXT);
+  if (p && Array.isArray(p.sections)) {
+    writeFileSync(mdPath, renderCardMd(card.name, p.sections), 'utf8');
+  } else if (p && typeof p.text === 'string') {
+    writeFileSync(mdPath, String(p.text), 'utf8');
+  } else if (!existsSync(mdPath)) {
+    const legacy = [];
+    for (const [t, k] of [['身份', 'identity'], ['外貌', 'appearance'], ['服装', 'costume'], ['性格', 'personality']]) {
+      if (String(card[k] || '').trim()) legacy.push({ title: t, body: String(card[k]).trim() });
+    }
+    writeFileSync(mdPath, renderCardMd(card.name, legacy), 'utf8');
+  }
+  const text = cardTextOf(card);
+  return { ok: true, card: { ...card, dir, text, sections: parseCardSections(text) } };
 }
 
 /** 把项目里的图/音频复制进卡片目录（按 sha 去重） */

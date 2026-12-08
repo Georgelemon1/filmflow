@@ -81,7 +81,7 @@ import {
 import { defaultProject } from './host/default-project.js';
 import { lintStoryboard, lintLine, neededSeconds } from './host/storyboard-lint.js';
 import { mergeColumns } from './host/table-merge.mjs';
-import { listCards, saveCard, addToCard, deleteCard, cardFilePath, addCardFile, removeCardFile, addCardNode, removeCardNode, setCardNodeText, addCardNodeFile, removeCardNodeFile, getCardSession, setCardSession } from './host/library.mjs';
+import { listCards, saveCard, addToCard, deleteCard, cardFilePath, addCardFile, removeCardFile, addCardNode, removeCardNode, setCardNodeText, addCardNodeFile, removeCardNodeFile, getCardSession, setCardSession, migrateCards, cardTextOf, parseCardSections, renderCardMd, writeCardText, writeCardSection, appendCardSection, renameCardSection } from './host/library.mjs';
 import { craftReport } from './host/filmflow-craft.mjs';
 import { readTimeline, writeTimeline, buildTimeline, renderTimeline, probeSrcs, exportEdl, makeRenderControl, saveLocalVideo } from './host/edit.mjs';
 
@@ -8554,11 +8554,32 @@ function ensureImageNodes(root) {
     }
     if (imgKey && imgs.length) {
       try {
+        /*
+         * 2026-12-08：**只补缺，不覆盖**。
+         * 原来这里直接 `all[key] = { images: [...] }` —— 每构建一次 state（画布 60 秒
+         * 轮询一次）就把这个节点的媒体记录整条重写：时间戳全刷成现在、`latest`（当前
+         * 在用的那张图）和 `outputs`（生成历史）被抹掉。预览框读的是 `latest`，记录一被
+         * 抹，它就会"自己变回"仓库里的旧生成图（用户 2026-12-08：「唐老板图为什么突然
+         * 自己变了」）。现在：已有的图一条不动，只补缺的；什么都没补就不写盘。
+         */
         const all = cachedMediaNodes(root);
-        all[String(imgKey)] = {
-          images: imgs.map((src, i) => ({ id: 'i' + (i + 1), src: String(src), by: 'legacy', at: new Date().toISOString() })),
-        };
-        writeMediaNodes(root, all); clearProjectCache();
+        const key = String(imgKey);
+        const rec = all[key] && typeof all[key] === 'object' && !Array.isArray(all[key]) ? all[key] : {};
+        const have = new Set((Array.isArray(rec.images) ? rec.images : [])
+          .map((im) => String((im && im.src) || im || ''))
+          .filter(Boolean));
+        const add = [];
+        for (const src of imgs) {
+          const s = String(src || '');
+          if (!s || have.has(s)) continue;
+          have.add(s);
+          add.push({ id: 'i' + have.size, src: s, by: 'legacy', at: new Date().toISOString() });
+        }
+        if (add.length) {
+          rec.images = [].concat(Array.isArray(rec.images) ? rec.images : [], add);
+          all[key] = rec;
+          writeMediaNodes(root, all); clearProjectCache();
+        }
       } catch { /* 忽略 */ }
     }
   }
@@ -8890,7 +8911,8 @@ function attachRowGen(root, stages) {
        */
       rec.images = Array.isArray(rec.images) ? rec.images : [];
       rec.outputs = Array.isArray(rec.outputs) ? rec.outputs : [];
-      if (rec.outputs.some((im) => String(im.src) === src)) return;
+      const norm = (s) => String(s || '').replace(/\\/g, '/').replace(/^\.\//, '').toLowerCase();
+      if (rec.outputs.some((im) => norm(im && im.src) === norm(src))) return;
       rec.outputs.push({ id: 'g' + Date.now().toString(36), src, by: 'gen', at: new Date().toISOString() });
       all[String(n.key)] = rec;
       writeMediaNodes(root, all); clearProjectCache();
@@ -9237,14 +9259,14 @@ function cardReport(action, id) {
       '',
       items.length ? '现有的卡：' + items.map((x) => x.name + '（' + x.id + '）').join('、') : '（角色库还是空的）'].join('\n');
   }
-  const F = [['身份', card.identity], ['外貌', card.appearance], ['服装', card.costume], ['性格', card.personality]];
+  const sections = Array.isArray(card.sections) ? card.sections : parseCardSections(cardTextOf(card));
   const out = ['# 角色卡《' + (card.name || card.id) + '》', '', 'id：' + card.id];
   if (Array.isArray(card.aliases) && card.aliases.length) out.push('别名：' + card.aliases.join('、'));
   if (card.from && card.from.project) out.push('来源：从《' + card.from.project + '》的角色「' + (card.from.node || '') + '」存入');
   out.push('');
-  for (const [label, text] of F) {
-    out.push('## ' + label);
-    out.push(String(text || '').trim() || '（空）');
+  for (const s of sections) {
+    out.push('## ' + String(s.title || ''));
+    out.push(String(s.body || '').trim() || '（空）');
     out.push('');
   }
   out.push('## 参考图');
@@ -12207,6 +12229,13 @@ export function apply(ctx, config) {
   } catch (e) {
     trace('[迁移] 整体失败：' + String((e && e.stack) || e));
   }
+  /* 角色库：老卡（四个字段）→ 角色.md（2026-12-08 用户：库里交互要和画布一致） */
+  try {
+    const n = migrateCards();
+    if (n) trace('[角色库] 已把 ' + n + ' 张老卡迁到 角色.md');
+  } catch (e) {
+    trace('[角色库] 迁移失败：' + String((e && e.stack) || e));
+  }
 
   trace(
     'apply() 进入; ctx.webServer=' + typeof (() => { try { return ctx?.get('webServer'); } catch { return null; } })() +
@@ -13585,16 +13614,18 @@ function migrateProjectOnce(root) {
                 }
                 return;
               }
-              const FIELD = { 身份: 'identity', 外貌: 'appearance', 服装: 'costume', 性格: 'personality' };
-              const field = FIELD[srcKey];
-              if (!field) {
-                sendJson(res, 400, { ok: false, error: '人物卡没有这个字段：' + srcKey });
-                return;
-              }
+              /*
+               * 卡片正文（2026-12-08 起）= `角色.md` 里的 `## 文字块`。
+               * 客户端传 src="角色.md" + 小节标题（或标题行号），这里只改那一段。
+               */
               try {
-                const r = saveCard({ id, [field]: String(body?.text ?? '') });
-                trace('[人物卡写回] ' + id + ' · ' + field + ' · ' + String(body?.text ?? '').length + ' 字');
-                sendJson(res, 200, { ok: true, card: r.card });
+                const r = writeCardSection(id, {
+                  title: String(body?.title || ''),
+                  line: Number(body?.line || 0),
+                  text: String(body?.text ?? ''),
+                });
+                trace('[人物卡写回] ' + id + ' · 文字块 · ' + String(body?.text ?? '').length + ' 字');
+                sendJson(res, 200, { ok: true, mode: 'section', card: r.card });
               } catch (e) {
                 sendJson(res, 500, { ok: false, error: String((e && e.message) || e) });
               }
@@ -15475,6 +15506,17 @@ function migrateProjectOnce(root) {
                 return;
               }
               if (action === 'save') return sendJson(res, 200, saveCard(body.card || body));
+              /* 卡片正文 = 角色.md（2026-12-08）：整份写 / 单个文字块写 / 追加 / 改名 */
+              if (action === 'writeText') return sendJson(res, 200, writeCardText(String(body.id || ''), String(body.text || '')));
+              if (action === 'writeSection') {
+                return sendJson(res, 200, writeCardSection(String(body.id || ''), {
+                  title: body.title, line: body.line, text: body.text,
+                }));
+              }
+              if (action === 'appendSection') return sendJson(res, 200, appendCardSection(String(body.id || ''), String(body.title || '')));
+              if (action === 'renameSection') {
+                return sendJson(res, 200, renameCardSection(String(body.id || ''), String(body.title || ''), String(body.newTitle || '')));
+              }
               if (action === 'delete') return sendJson(res, 200, deleteCard(String(body.id || '')));
               /* 卡片上自己加的节点（2026-11-30 用户选 B）：文字 / 再一组参考图 / 再一条音色 */
               if (action === 'addNode') {
@@ -15510,29 +15552,21 @@ function migrateProjectOnce(root) {
                   || all.find((x) => String(x.key || '') === want);
                 if (!subject) throw new Error('找不到角色节点：' + want);
 
-                /* 文字字段：**只看这个角色自己的子节点**（原来在整部片里找，唐老板拿到了林的身份） */
-                const kids = [];
-                const walkKids = (x) => { for (const c of x.children || []) { kids.push(c); walkKids(c); } };
-                walkKids(subject);
-                const fieldOf = (re) => {
-                  const hit = kids.find((x) => re.test(String(x.title || '')));
-                  if (!hit || !hit.src) return '';
-                  try { return String(readFileSync(join(root, ...String(hit.src).replace(/\\/g, '/').split('/')), 'utf8')).replace(/^#\s*[^\n]*\n+/, '').trim(); } catch { return ''; }
-                };
                 /*
-                 * 角色模块（2026-12-08）：身份/外貌/服装/性格 是同一个 md 里的 `## 小节`。
-                 * buildProject 已把它们放进 subject.content（每条 text 的第一行是小节标题）。
+                 * 文字：角色模块的**所有** `## 文字块` 原样搬进卡的 `角色.md`
+                 * （2026-12-08 用户：「库里的交互模式应该和画布上一致」）。
+                 * buildProject 已把小节放进 subject.content；每条 text 的第一行是小节标题。
                  */
-                const sectionOf = (re) => {
-                  const hit = (subject.content || []).find((x) => re.test(String(x.title || '')));
-                  if (!hit) return '';
-                  const lines = String(hit.text || '').split(/\r?\n/);
+                const sections = [];
+                for (const c of subject.content || []) {
+                  const lines = String(c.text || '').split(/\r?\n/);
                   let i = 0;
                   while (i < lines.length && !lines[i].trim()) i++;
                   if (i < lines.length) i++;
-                  return lines.slice(i).join('\n').trim();
-                };
-                const fieldValue = (re) => sectionOf(re) || fieldOf(re);
+                  const body = lines.slice(i).join('\n').trim();
+                  if (String(c.title || '').trim()) sections.push({ title: String(c.title).trim(), body });
+                }
+                if (!sections.length) sections.push({ title: '身份', body: '' });
                 /* 图片/音频：这个角色下面的媒体节点（buildProject 已经把 media.latest 补上） */
                 const files = [];
                 const walkSub = (x) => {
@@ -15567,10 +15601,7 @@ function migrateProjectOnce(root) {
                   id: String(body.id || ''),
                   name: String(body.name || subject.title || '未命名'),
                   aliases: String(body.aliases || ''),
-                  identity: fieldValue(/^身份$/),
-                  appearance: fieldValue(/^外貌$/),
-                  costume: fieldValue(/^服装$/),
-                  personality: fieldValue(/^性格$/),
+                  sections,
                   from: { project: String(root).split(/[\\/]/).pop(), node: String(subject.title || '') },
                 });
                 const added = addToCard(saved.card.id, files);
