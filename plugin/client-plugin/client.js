@@ -1615,6 +1615,19 @@ function cardProject(card) {
 .ff-stage.drag{cursor:grabbing}
 .ff-stage.pannable{cursor:grab}
 .ff-stage.pannable.drag{cursor:grabbing}
+/* 画布滚动条（2026-12-08 用户：「横向和竖向都加上那组拖拽条」）。
+ * 横竖各一条，常显：内容超出某轴时那条变亮、可拖；没超出时压暗、滑块满格（拖不动）。
+ * 滑块位置与 VIEW 双向同步（见 updateScrollbars / bindScrollBar）。 */
+.ff-scroll{position:absolute;z-index:5;display:block;opacity:.3;background:rgba(255,255,255,.06);border-radius:999px;transition:opacity .15s}
+.ff-scroll.on{opacity:1}
+.ff-scroll-x{left:8px;right:8px;bottom:3px;height:10px}
+.ff-scroll-y{top:8px;bottom:13px;right:3px;width:10px}
+.ff-scroll-thumb{position:absolute;background:rgba(255,255,255,.22);border-radius:999px;cursor:grab}
+.ff-scroll.on .ff-scroll-thumb{background:rgba(255,255,255,.3)}
+.ff-scroll-thumb:hover{background:rgba(255,255,255,.45)}
+.ff-scroll-thumb:active{cursor:grabbing;background:rgba(255,255,255,.55)}
+.ff-scroll-x > .ff-scroll-thumb{left:0;top:0;height:10px;width:100%}
+.ff-scroll-y > .ff-scroll-thumb{left:0;top:0;width:10px;height:100%}
 .ff-world{position:absolute;left:0;top:0;transform-origin:0 0;padding:32px;width:max-content;height:max-content;
   /* 2026-12-04：**刻意不写常驻 will-change**。
    * 写过的原因：不提升图层时，每次改 transform 都会把 5900 多个元素整片重画
@@ -3039,6 +3052,19 @@ let FIT_ROOT = '';
 			const stage = el("div", "ff-stage");
 			const world = el("div", "ff-world");
 			stage.append(world);
+			/*
+			 * 画布滚动条（2026-12-08）：横竖各一条。
+			 * 不改成原生 overflow（那会和 transform 缩放打架），而是两条绝对定位的滑块：
+			 * 内容超出视口的那一轴才出现，滑块长度 = 可见比例，拖动 = 改 VIEW.x / VIEW.y。
+			 * 具体几何在 updateScrollbars()；这里只建元素。
+			 */
+			const scrollX = el("div", "ff-scroll ff-scroll-x");
+			const scrollXThumb = el("div", "ff-scroll-thumb");
+			scrollX.append(scrollXThumb);
+			const scrollY = el("div", "ff-scroll ff-scroll-y");
+			const scrollYThumb = el("div", "ff-scroll-thumb");
+			scrollY.append(scrollYThumb);
+			stage.append(scrollX, scrollY);
 
 			/*
 			 * 节点高度会变（正文变长、折叠/展开、字体加载完）—— 导线必须跟着重画，
@@ -3061,6 +3087,8 @@ let FIT_ROOT = '';
 						/* 画布 v2：父子关系用框表达，这里只剩「图片节点 → 分镜行」的连接线 */
 						/* 画布 v2：图片→分镜行的常显连线先不画（跨面板会变成蜘蛛网）；留函数备用 */
 					} catch { /* 画失败不该影响别的 */ }
+					/* 内容尺寸变了 ⇒ 滚动条的可见比例/滑块长度跟着变（2026-12-08） */
+					try { updateScrollbars(); } catch { /* 忽略 */ }
 				}, 16);
 			};
 			let linesRO = null;
@@ -3356,6 +3384,80 @@ let FIT_ROOT = '';
 				VIEW.x = clampAxis(VIEW.x, w * VIEW.s, sw);
 				VIEW.y = clampAxis(VIEW.y, h * VIEW.s, sh);
 			}
+			/**
+			 * 滚动条几何（2026-12-08 用户：「横向和竖向都加上那组拖拽条」）。
+			 * 滑块长度 = 可见比例；滑块位置由当前 VIEW 反算 —— 拖动它等于平移画布。
+			 */
+			function updateScrollbars() {
+				const sw = stage.clientWidth;
+				const sh = stage.clientHeight;
+				if (!sw || !sh) return;
+				const { w, h } = contentBox();
+				const drawOne = (track, thumb, size, view, pos, horizontal) => {
+					const need = size > view + 0.5;
+					track.classList.toggle("on", need);
+					const len = horizontal ? track.clientWidth : track.clientHeight;
+					if (!len) return;
+					const thumbLen = need ? Math.max(36, Math.min(len, len * (view / size))) : len;
+					let t = 0;
+					if (need) {
+						const lo = view - VIEW_PAD - size;
+						const hi = VIEW_PAD;
+						const range = Math.max(1, hi - lo);
+						t = Math.max(0, Math.min(1, (hi - pos) / range));
+					}
+					const travel = Math.max(0, len - thumbLen);
+					if (horizontal) {
+						thumb.style.width = thumbLen + "px";
+						thumb.style.left = Math.round(t * travel) + "px";
+					} else {
+						thumb.style.height = thumbLen + "px";
+						thumb.style.top = Math.round(t * travel) + "px";
+					}
+				};
+				drawOne(scrollX, scrollXThumb, w * VIEW.s, sw, VIEW.x, true);
+				drawOne(scrollY, scrollYThumb, h * VIEW.s, sh, VIEW.y, false);
+			}
+			/** 拖滑块 = 平移画布（只改 VIEW，几何仍由 applyView/clampView 兜底）。 */
+			function bindScrollBar(track, thumb, horizontal) {
+				const stop = (e) => { e.preventDefault(); e.stopPropagation(); };
+				track.addEventListener("pointerdown", stop);
+				track.addEventListener("mousedown", stop);
+				thumb.addEventListener("pointerdown", (e) => {
+					e.preventDefault();
+					e.stopPropagation();
+					const sw = stage.clientWidth;
+					const sh = stage.clientHeight;
+					const { w, h } = contentBox();
+					const size = (horizontal ? w : h) * VIEW.s;
+					const view = horizontal ? sw : sh;
+					/* 内容没超出这一轴：滑块满格，拖它没有意义 */
+					if (size <= view + 0.5) return;
+					const len = horizontal ? track.clientWidth : track.clientHeight;
+					const thumbLen = horizontal ? thumb.offsetWidth : thumb.offsetHeight;
+					const travel = Math.max(1, len - thumbLen);
+					const lo = view - VIEW_PAD - size;
+					const hi = VIEW_PAD;
+					const range = Math.max(1, hi - lo);
+					const startPos = (hi - (horizontal ? VIEW.x : VIEW.y)) / range;
+					const from = horizontal ? e.clientX : e.clientY;
+					const move = (ev) => {
+						const d = (horizontal ? ev.clientX : ev.clientY) - from;
+						const t = Math.max(0, Math.min(1, startPos + d / travel));
+						const v = hi - t * range;
+						if (horizontal) VIEW.x = v; else VIEW.y = v;
+						applyView();
+					};
+					const up = () => {
+						window.removeEventListener("pointermove", move);
+						window.removeEventListener("pointerup", up);
+					};
+					window.addEventListener("pointermove", move);
+					window.addEventListener("pointerup", up);
+				});
+			}
+			bindScrollBar(scrollX, scrollXThumb, true);
+			bindScrollBar(scrollY, scrollYThumb, false);
 			function applyView() {
 				promoteWorld();
 				clampView();
@@ -3367,6 +3469,7 @@ let FIT_ROOT = '';
 				const dpr = Math.max(1, Number(window.devicePixelRatio) || 1);
 				const q = (v) => Math.round(v * dpr) / dpr;
 				world.style.transform = "translate(" + q(VIEW.x) + "px," + q(VIEW.y) + "px) scale(" + VIEW.s + ")";
+				try { updateScrollbars(); } catch { /* 量不到就下一帧再说 */ }
 			}
 
 			/*
@@ -3391,6 +3494,8 @@ let FIT_ROOT = '';
 				return !target.closest(".ff-node, .ff-card, .ff-panel, .ff-toolbar, .ff-rail, .ff-refs, .ff-menu, .ff-inspector");
 			};
 			const onDown = (e) => {
+				/* 滚动条上的拖动归它自己（见 bindScrollBar），不能同时又拖画布 */
+				if (e.target && e.target.closest && e.target.closest(".ff-scroll")) return;
 				const wantPan = e.button === 1
 					|| (e.button === 0 && spaceHeld)
 					|| (e.button === 0 && grabMode)
@@ -3451,6 +3556,8 @@ let FIT_ROOT = '';
 			 */
 			const onWheel = (e) => {
 				if (e.target && e.target.closest && e.target.closest(".ff-card")) return;
+				/* 指针停在滚动条上时滚轮不缩放画布（那条杠是拖的，不是滚的） */
+				if (e.target && e.target.closest && e.target.closest(".ff-scroll")) return;
 				if (e.target && e.target.closest && e.target.closest("input, textarea, select, button, [contenteditable='true']")) return;
 				if (document.querySelector(".ff-inline-edit, .ff-inline-rename")) return;
 				/* 指针在能滚的正文框上 ⇒ 交给原生滚动，别缩放/平移画布 */
