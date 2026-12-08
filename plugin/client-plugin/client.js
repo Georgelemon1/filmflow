@@ -3265,19 +3265,38 @@ let FIT_ROOT = '';
 			 *     静态画面恢复清晰。
 			 */
 			let rasterTimer = 0;
-			const promoteWorld = () => {
-				if (world.style.willChange !== "transform") world.style.willChange = "transform";
+			/* 停手后撤掉图层提升、按当前缩放重栅格（见上） */
+			const unpromoteSoon = () => {
 				if (rasterTimer) { clearTimeout(rasterTimer); rasterTimer = 0; }
 				rasterTimer = setTimeout(() => {
 					rasterTimer = 0;
 					world.style.willChange = "auto";
 					/* 读一次 offsetWidth = 强制同步布局，逼合成器丢掉旧栅格、按现缩放重建 */
 					void world.offsetWidth;
-				}, 180);
+				}, 200);
+			};
+			const promoteWorld = () => {
+				if (world.style.willChange !== "transform") world.style.willChange = "transform";
+				/*
+				 * ★ 2026-12-08 用户：「慢慢拖拽画布时，上面的组件的线条看起来会在闪」。
+				 *
+				 * 原因之一：慢拖时两次 mousemove 的间隔可能超过 180ms，定时器就把提升撤掉了；
+				 * 再动一下又重新提升 —— 合成器反复重建整张栅格，细边框/虚线就会一明一暗。
+				 * ⇒ 拖拽期间**不撤提升**（onUp 里再排一次），只在滚轮/点按停下后排。
+				 */
+				if (stage.classList.contains("drag")) return;
+				unpromoteSoon();
 			};
 			function applyView() {
 				promoteWorld();
-				world.style.transform = "translate(" + VIEW.x + "px," + VIEW.y + "px) scale(" + VIEW.s + ")";
+				/*
+				 * 平移量对齐到**设备像素**（2026-12-08 同一条反馈的另一半）：
+				 * 小数像素平移会让 1px 边框/虚线在每次重画时落到不同的子像素上，
+				 * 慢慢拖 = 线在 0.5px 之间来回跳，看起来就是闪。对齐后线只做整像素移动。
+				 */
+				const dpr = Math.max(1, Number(window.devicePixelRatio) || 1);
+				const q = (v) => Math.round(v * dpr) / dpr;
+				world.style.transform = "translate(" + q(VIEW.x) + "px," + q(VIEW.y) + "px) scale(" + VIEW.s + ")";
 			}
 
 			/*
@@ -3329,6 +3348,8 @@ let FIT_ROOT = '';
 				if (!panDrag) return;
 				panDrag = null;
 				try { stage.classList.remove("drag"); } catch { /* 忽略 */ }
+				/* 拖拽结束再排「撤提升 + 重栅格」（拖拽期间刻意不撤，见 promoteWorld） */
+				try { unpromoteSoon(); } catch { /* 忽略 */ }
 			};
 			/*
 			 * ★ 滚轮语义（用户 2026-11-09）：「以前的这些文字节点的页面滚动方式
