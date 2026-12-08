@@ -1843,8 +1843,12 @@ function cardProject(card) {
 .ff-tbl td{white-space:pre-wrap;min-width:56px}
 .ff-tbl-grp td{background:var(--dsw-alias-bg-layer-2);font-weight:600}
 .ff-node{position:relative}
-/* 2026-12-02 用户：所有文字节点加白边框（图片节点/表格/剪辑节点各有自己的框） */
-.ff-node:not(.media):not(.tbl):not(.edit){border:1px solid rgba(255,255,255,.45)}
+/* 2026-12-08 用户：「大大小小的框，头框太多了，极简、清晰」。
+ * 2026-12-02 那条白框是**旧脑图版式**留下的（当时节点直接浮在画布上，没框看不清）；
+ * 现在父子关系用面板框表达，格子里再画白框就是一层套一层 ⇒ 面板内一律不画节点框；
+ * 只有最外层单独存在的叶子卡（参考资料这类）留一道很淡的边。 */
+.ff-node:not(.media):not(.tbl):not(.edit){border:0}
+.ff-leaf > .ff-node:not(.media):not(.tbl):not(.edit){border:1px solid rgba(255,255,255,.10);border-radius:8px;padding:6px 8px}
 /*
  * 工具按钮：贴着节点右边缘（margin 0），中间那点空隙用 **padding** 给 ——
  * padding 属于按钮容器，鼠标从节点滑向按钮的途中一直在 hover 区里，
@@ -1913,32 +1917,49 @@ button.ff-tpl-it:hover{background:var(--dsw-alias-bg-layer-2)}
 .ff-msg.ok{color:var(--dsw-alias-state-success-primary)}
 .ff-empty{padding:28px 16px;font-size:12.5px;line-height:1.9;color:var(--dsw-alias-label-secondary)}
 
-/* ── 画布 v2（2026-12-07 用户定）──────────────────────────────────────
- * 顶层一行 = 先后；一个顶层节点 = 一个单元（没下级是卡，有下级是大框）。
- * 容器（人物/场景/道具/画风）下面 = 格子；普通节点下面 = 缩进的行。
+/* ── 画布 v2（2026-12-07 定，2026-12-08 改极简）──────────────────────
+ * 顶层一行 = 先后；一个顶层节点 = 一个单元（没下级是卡，有下级是框）。
+ * 只保留**单元外框**；格子、属性行、正文都不再套框/底色 —— 用留白和
+ * 一条很淡的分隔线分组（用户：「大大小小的框，头框太多了，极简、清晰」）。
  */
-.ff-flow{display:flex;align-items:flex-start;gap:30px}
+.ff-flow{display:flex;align-items:flex-start;gap:34px}
 .ff-unit{position:relative;flex:0 0 auto;display:flex;flex-direction:column;max-width:100%}
-.ff-panel{border:1px solid var(--dsw-alias-border-l2);border-radius:14px;padding:10px 12px 12px;
-  background:rgba(255,255,255,.015);display:flex;flex-direction:column;gap:8px;max-width:1100px}
+.ff-panel{border:1px solid rgba(255,255,255,.10);border-radius:12px;padding:12px 14px 14px;
+  display:flex;flex-direction:column;gap:10px;max-width:1100px}
 .ff-panel > .ff-node{width:100%;box-sizing:border-box}
-/* 2026-12-08 用户：「试一下不要方格子排列，全竖着排」——容器里的格子一律单列竖排 */
-.ff-cells{display:flex;flex-direction:column;gap:12px;align-items:flex-start}
-.ff-cell{flex:0 0 auto;width:300px;box-sizing:border-box;display:flex;flex-direction:column;gap:6px;
-  border:1px dashed rgba(255,255,255,.12);border-radius:10px;padding:8px 10px}
-.ff-cell.auto{width:auto;border:0;padding:0}
-.ff-cell > .ff-node,.ff-field > .ff-node{width:100%;box-sizing:border-box}
-.ff-fields{display:flex;flex-direction:column;gap:4px}
-.ff-field{display:flex;flex-direction:column;gap:2px;padding:1px 0 1px 8px;
-  border-left:2px solid rgba(255,255,255,.10)}
-.ff-field .ff-fields{padding-left:2px}
-.ff-cell .ff-node-bd,.ff-field .ff-node-bd{max-height:200px;overflow:auto;scrollbar-width:thin}
+/* 全单元里节点不再有黑底色块（以前为了挡导线才加的，现在没有父子导线了） */
+.ff-unit .ff-node-hd,.ff-unit .ff-node-bd{background:transparent}
+.ff-unit .ff-node-ops{left:auto;right:0;top:0;padding-left:0}
+.ff-unit .ff-node-hd{padding-right:64px}
+/* 格子：不画框，用留白 + 淡分隔线区分每个主体 */
+.ff-cells{display:flex;flex-direction:column;gap:0;align-items:stretch}
+.ff-cell{flex:0 0 auto;width:400px;box-sizing:border-box;display:flex;flex-direction:column;gap:7px;
+  padding:12px 0 14px;border-top:1px solid rgba(255,255,255,.07)}
+.ff-cell:first-child{border-top:0;padding-top:2px}
+.ff-cell.auto{width:auto;border-top:0;padding:4px 0 0}
+.ff-cell > .ff-node{width:100%;box-sizing:border-box}
+.ff-cell > .ff-node > .ff-node-hd .ff-node-t{font-size:15px;font-weight:700}
+/* 属性行：左标签 / 右正文，两列，不画框 */
+.ff-fields{display:flex;flex-direction:column;gap:9px}
+.ff-field{padding:0;display:flex;flex-direction:column}
+.ff-field > .ff-node{display:grid;grid-template-columns:78px minmax(0,1fr);column-gap:12px;align-items:start;
+  width:100%;box-sizing:border-box}
+.ff-field > .ff-node > .ff-node-hd{grid-column:1;padding-right:0;white-space:normal}
+.ff-field > .ff-node > .ff-node-hd .ff-node-t{font-size:11px;font-weight:500;color:var(--dsw-alias-label-tertiary)}
+.ff-field > .ff-node > .ff-node-bd{grid-column:2;padding-left:0;border-left:0}
+.ff-field > .ff-fields{margin-left:90px}
+.ff-field .ff-fields{padding-left:0}
+.ff-field .ff-node-hd,.ff-field .ff-node-bd{background:transparent}
+/* 属性行不显示编号（名字/序号只在主体和顶层那里有意义） */
+.ff-cell .ff-node-no,.ff-field .ff-node-no{display:none}
+/* 属性行里的媒体节点：不要外框，图/播放器自己就是内容 */
+.ff-field > .ff-node.media{display:flex;flex-direction:column;grid-template-columns:none}
+.ff-field .ff-node.media{border-color:transparent;background:transparent}
+.ff-cell .ff-node-bd,.ff-field .ff-node-bd{max-height:220px;overflow:auto;scrollbar-width:thin}
 .ff-leaf{flex:0 0 auto;width:300px}
 .ff-leaf > .ff-node{width:100%;box-sizing:border-box}
 .ff-leaf.media,.ff-leaf.tbl{width:auto}
 .ff-leaf.media > .ff-node,.ff-leaf.tbl > .ff-node{width:auto}
-.ff-unit .ff-node-ops{left:auto;right:0;top:0;padding-left:0}
-.ff-unit .ff-node-hd{padding-right:64px}
 
 /* 导线颜色：参照图那种石板蓝灰；深色主题提亮一档，否则看不见 */
 .ff-root{--ff-line:rgba(96,124,148,.85)}
