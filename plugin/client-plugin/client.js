@@ -1922,7 +1922,8 @@ button.ff-tpl-it:hover{background:var(--dsw-alias-bg-layer-2)}
 .ff-panel{border:1px solid var(--dsw-alias-border-l2);border-radius:14px;padding:10px 12px 12px;
   background:rgba(255,255,255,.015);display:flex;flex-direction:column;gap:8px;max-width:1100px}
 .ff-panel > .ff-node{width:100%;box-sizing:border-box}
-.ff-cells{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start;max-width:1040px}
+/* 2026-12-08 用户：「试一下不要方格子排列，全竖着排」——容器里的格子一律单列竖排 */
+.ff-cells{display:flex;flex-direction:column;gap:12px;align-items:flex-start}
 .ff-cell{flex:0 0 auto;width:300px;box-sizing:border-box;display:flex;flex-direction:column;gap:6px;
   border:1px dashed rgba(255,255,255,.12);border-radius:10px;padding:8px 10px}
 .ff-cell.auto{width:auto;border:0;padding:0}
