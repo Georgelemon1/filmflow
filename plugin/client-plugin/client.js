@@ -3314,8 +3314,51 @@ let FIT_ROOT = '';
 				if (stage.classList.contains("drag")) return;
 				unpromoteSoon();
 			};
+			/*
+			 * 视口边界（2026-12-08 用户：「移动方式和缩放方式还是不变，
+			 * 只是不需要像现在无限自由移动」）。
+			 *
+			 * 手势、缩放锚点、适应窗口统统不动；只是给平移量加一组**由内容尺寸算出来的边界**：
+			 *   · 内容比视口小 → 整块内容必须留在视口里（最多贴着留白），不能被推到屏幕外；
+			 *   · 内容比视口大 → 左右/上下最多拖到「边缘贴住留白」，再拖就是空白，没意义。
+			 * 缩放下限也收在「整张图刚好装下」：可以缩到看全，但缩不到一个点。
+			 */
+			const VIEW_PAD = 25;
+			function contentBox() {
+				return {
+					w: Math.max(1, world.offsetWidth || 1),
+					h: Math.max(1, world.offsetHeight || 1),
+				};
+			}
+			/** 内容刚好装进视口所需的缩放（不设 1.15 上限，给「缩到看全」当下限用）。 */
+			function minScale() {
+				const { w, h } = contentBox();
+				const sw = stage.clientWidth;
+				const sh = stage.clientHeight;
+				if (!sw || !sh) return 0.06;
+				const s = Math.min((sw - VIEW_PAD * 2) / w, (sh - VIEW_PAD * 2) / h);
+				return Math.max(0.06, Math.min(1, s));
+			}
+			/** 把 VIEW.x / VIEW.y 夹回内容允许的范围。 */
+			function clampView() {
+				const { w, h } = contentBox();
+				const sw = stage.clientWidth;
+				const sh = stage.clientHeight;
+				if (!sw || !sh) return;
+				const clampAxis = (v, size, view) => {
+					if (size <= view - VIEW_PAD * 2) {
+						/* 内容比视口小：整块留在视口内，可自由挪但挪不出去 */
+						return Math.max(VIEW_PAD, Math.min(view - VIEW_PAD - size, v));
+					}
+					/* 内容比视口大：边缘最多贴住留白 */
+					return Math.max(view - VIEW_PAD - size, Math.min(VIEW_PAD, v));
+				};
+				VIEW.x = clampAxis(VIEW.x, w * VIEW.s, sw);
+				VIEW.y = clampAxis(VIEW.y, h * VIEW.s, sh);
+			}
 			function applyView() {
 				promoteWorld();
+				clampView();
 				/*
 				 * 平移量对齐到**设备像素**（2026-12-08 同一条反馈的另一半）：
 				 * 小数像素平移会让 1px 边框/虚线在每次重画时落到不同的子像素上，
@@ -3419,8 +3462,9 @@ let FIT_ROOT = '';
 				 * 平移改由「双击进入自由拖拽」或空白处拖来做。
 				 */
 				const k = e.deltaY < 0 ? 1.1 : 1 / 1.1;
-				/* 2026-12-03 用户：「缩放能力再强一点」—— 范围从 25%–250% 放宽到 5%–600% */
-				const ns = Math.max(0.05, Math.min(6, VIEW.s * k));
+				/* 2026-12-03 用户：「缩放能力再强一点」—— 上限保持 600%；
+				 * 2026-12-08 下限改成「整张图刚好装下」：手势不变，只是缩不到空白里。 */
+				const ns = Math.max(minScale(), Math.min(6, VIEW.s * k));
 				const r = stage.getBoundingClientRect();
 				const mx = e.clientX - r.left;
 				const my = e.clientY - r.top;
@@ -3509,14 +3553,16 @@ let FIT_ROOT = '';
 
 			/** 适应窗口：整棵树缩进可视区。 */
 			function fit() {
-				const r = world.getBoundingClientRect();
-				const bw = r.width / VIEW.s;
-				const bh = r.height / VIEW.s;
-				if (!bw || !bh) return;
+				const { w, h } = contentBox();
+				if (!w || !h) return;
 				/* 2026-12-02：自动适应窗口要能真正装下整张画布（大树可以到 ~0.07），下限放到 6% */
-				VIEW.s = Math.max(0.06, Math.min((stage.clientWidth - 50) / bw, (stage.clientHeight - 50) / bh, 1.15));
-				VIEW.x = 25;
-				VIEW.y = 25;
+				VIEW.s = Math.max(0.06, Math.min(
+					(stage.clientWidth - VIEW_PAD * 2) / w,
+					(stage.clientHeight - VIEW_PAD * 2) / h,
+					1.15,
+				));
+				VIEW.x = VIEW_PAD;
+				VIEW.y = VIEW_PAD;
 				applyView();
 			}
 
