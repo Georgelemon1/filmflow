@@ -170,6 +170,39 @@ export function containerOnlyParentOf(tplId) {
   return CONTAINER_ONLY[String(tplId || '')] || null;
 }
 
+/* ── 画布上的流程顺序（2026-12-07 用户定）────────────────────────────────
+ *
+ * 顶层节点在画布上从左到右的先后，不再只按数组顺序，而是按这张表分档：
+ *   参考资料 → 故事/内容层 → 画风 → 独立媒体（图片/视频/音频） → 分镜脚本 → 其它
+ *
+ * 用户原话：「独立的图片、视频、音频节点，应该在分镜脚本节点之前，因为这些通常是
+ * 作为成片之前的素材；剧本那些的要在画风之前，因为需要让画风尽可能靠近那些生成节点。」
+ * 同一档内保持用户自己排的相对顺序（稳定排序）；自建/未知模板落到「其它」。
+ */
+export const FLOW_RANK = {
+  'ref-file': 0,
+  /* 故事 / 内容层：都在画风之前 */
+  facts: 10, character: 10, worldview: 10, cognition: 10, script: 10,
+  scene: 10, props: 10, outline: 10, blank: 10,
+  'selling-points': 10, 'creative-concept': 10, 'topic-thesis': 10,
+  interviewees: 10, 'interview-outline': 10, footage: 10,
+  'song-structure': 10, 'beat-map': 10, 'visual-motif': 10, 'structure-script': 10,
+  /* 画风：紧挨着媒体节点 */
+  look: 20,
+  /* 独立媒体（素材）：在分镜脚本之前 */
+  'media-image': 30, 'media-audio': 30, 'video-gen': 30,
+  /* 分镜脚本 */
+  storyboard: 40,
+};
+/** 未知 / 自建模板的档位（排在分镜之后、剪辑之前）。 */
+export const FLOW_RANK_OTHER = 50;
+
+/** 模板 id → 流程档位（画布顶层排序、新建插入位置都读这一份）。 */
+export function flowRankOf(tplId) {
+  const v = FLOW_RANK[String(tplId || '')];
+  return v === undefined ? FLOW_RANK_OTHER : v;
+}
+
 /** 这些角色是叶子节点：下面不能再挂任何东西。 */
 export const TERMINAL_ROLES = new Set([
   'model-video', 'model-image', 'model-audio',
@@ -299,7 +332,7 @@ export function ruleWarnings() {
  * `roles`：依赖节点允许的角色；`label`：报错时给人看的说法。
  */
 export const DEP_RULES = {
-  'gen-video': { roles: ['content', 'prompt-video'], label: '内容节点' },
+  'gen-video': { roles: ['content', 'prompt-video', 'style'], label: '内容节点' },
   'gen-audio': { roles: ['content', 'prompt-audio'], label: '内容节点' },
   /* 2026-12-02：画风容器（style）现在也是图片节点的父，得能当它的依赖（过期传播/连线都靠 dependsOn）。 */
   'gen-image': { roles: ['content', 'prompt-video', 'style'], label: '内容节点' },

@@ -1615,7 +1615,7 @@ function cardProject(card) {
 .ff-stage.drag{cursor:grabbing}
 .ff-stage.pannable{cursor:grab}
 .ff-stage.pannable.drag{cursor:grabbing}
-.ff-world{position:absolute;left:0;top:0;transform-origin:0 0;padding:32px;
+.ff-world{position:absolute;left:0;top:0;transform-origin:0 0;padding:32px;width:max-content;height:max-content;
   /* 2026-12-04：**刻意不写常驻 will-change**。
    * 写过的原因：不提升图层时，每次改 transform 都会把 5900 多个元素整片重画
    * （实测 117–198ms/帧 = 4–8fps）。但常驻提升是**拿清晰度换速度**：图层只按某一档缩放
@@ -1912,6 +1912,32 @@ button.ff-tpl-it:hover{background:var(--dsw-alias-bg-layer-2)}
 .ff-msg.err{color:var(--dsw-alias-state-error-primary)}
 .ff-msg.ok{color:var(--dsw-alias-state-success-primary)}
 .ff-empty{padding:28px 16px;font-size:12.5px;line-height:1.9;color:var(--dsw-alias-label-secondary)}
+
+/* ── 画布 v2（2026-12-07 用户定）──────────────────────────────────────
+ * 顶层一行 = 先后；一个顶层节点 = 一个单元（没下级是卡，有下级是大框）。
+ * 容器（人物/场景/道具/画风）下面 = 格子；普通节点下面 = 缩进的行。
+ */
+.ff-flow{display:flex;align-items:flex-start;gap:30px}
+.ff-unit{position:relative;flex:0 0 auto;display:flex;flex-direction:column;max-width:100%}
+.ff-panel{border:1px solid var(--dsw-alias-border-l2);border-radius:14px;padding:10px 12px 12px;
+  background:rgba(255,255,255,.015);display:flex;flex-direction:column;gap:8px;max-width:1100px}
+.ff-panel > .ff-node{width:100%;box-sizing:border-box}
+.ff-cells{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start;max-width:1040px}
+.ff-cell{flex:0 0 auto;width:300px;box-sizing:border-box;display:flex;flex-direction:column;gap:6px;
+  border:1px dashed rgba(255,255,255,.12);border-radius:10px;padding:8px 10px}
+.ff-cell.auto{width:auto;border:0;padding:0}
+.ff-cell > .ff-node,.ff-field > .ff-node{width:100%;box-sizing:border-box}
+.ff-fields{display:flex;flex-direction:column;gap:4px}
+.ff-field{display:flex;flex-direction:column;gap:2px;padding:1px 0 1px 8px;
+  border-left:2px solid rgba(255,255,255,.10)}
+.ff-field .ff-fields{padding-left:2px}
+.ff-cell .ff-node-bd,.ff-field .ff-node-bd{max-height:200px;overflow:auto;scrollbar-width:thin}
+.ff-leaf{flex:0 0 auto;width:300px}
+.ff-leaf > .ff-node{width:100%;box-sizing:border-box}
+.ff-leaf.media,.ff-leaf.tbl{width:auto}
+.ff-leaf.media > .ff-node,.ff-leaf.tbl > .ff-node{width:auto}
+.ff-unit .ff-node-ops{left:auto;right:0;top:0;padding-left:0}
+.ff-unit .ff-node-hd{padding-right:64px}
 
 /* 导线颜色：参照图那种石板蓝灰；深色主题提亮一档，否则看不见 */
 .ff-root{--ff-line:rgba(96,124,148,.85)}
@@ -3005,7 +3031,8 @@ let FIT_ROOT = '';
 				linesRaf = setTimeout(() => {
 					linesRaf = 0;
 					try {
-						if (world.querySelector(":scope > .ff-tree")) drawConnectors(world);
+						/* 画布 v2：父子关系用框表达，这里只剩「图片节点 → 分镜行」的连接线 */
+						/* 画布 v2：图片→分镜行的常显连线先不画（跨面板会变成蜘蛛网）；留函数备用 */
 					} catch { /* 画失败不该影响别的 */ }
 				}, 16);
 			};
@@ -7493,6 +7520,92 @@ function openImageNodePicker(n, mode) {
 			 */
 
 			/** 重画整块。 */
+			/* ── 画布 v2（2026-12-07 用户定）──────────────────────────────────
+			 * 顶层从左到右 = 先后（按宿主的 flowRank 分档）；一个顶层节点 = 一个单元：
+			 *   · 没有下级 → 一张卡
+			 *   · 有下级   → 带标题的大框 + 框里的格子 / 行
+			 * 天生父子关系（人物 → 单个角色 → 属性/参考图）用框表达：
+			 *   容器（人物/场景/道具/画风）的下一层是格子；普通节点的下一层是缩进的行。
+			 * 不再画父子连线 —— 框本身就是关系。
+			 */
+			const CONTAINER_TEMPLATES = new Set(["character", "scene", "props", "look"]);
+			function isContainerNode(n) {
+				return CONTAINER_TEMPLATES.has(String((n && n.template) || ""));
+			}
+			/** 一个节点名下的“行”：文件里的小节（伪节点）在前，真子节点在后。 */
+			function unitRows(n) {
+				const isAggregate = String(n.kind || "") === "aggregate";
+				const nameOnly = String(n.items || "") === "title"
+					|| (!!n.shape && Array.isArray(n.shape.fields)
+						&& n.shape.fields.length === 1
+						&& String((n.shape.fields[0] || {}).key || "") === "title");
+				const pseudo = isAggregate ? [] : (n.content || []).map((c) => ({ ...c, pseudo: true, onlyTitle: nameOnly }));
+				return { pseudo, real: Array.isArray(n.children) ? n.children : [] };
+			}
+			function nodeCardEl(n) {
+				return String(n.kind || "") === "media" ? mediaNodeEl(n) : nodeEl(n);
+			}
+			/** 一个格子（容器里的一格）：容器继续套大框，普通节点是「卡片 + 行」。 */
+			function renderCell(n, depth) {
+				const { pseudo, real } = unitRows(n);
+				const cell = el("div", "ff-cell");
+				cell.dataset.depth = String(depth);
+				if (isContainerNode(n) && (pseudo.length || real.length)) {
+					cell.className += " auto";
+					cell.append(renderUnit(n, depth));
+					return cell;
+				}
+				cell.append(nodeCardEl(n));
+				if (pseudo.length || real.length) {
+					const box = el("div", "ff-fields");
+					for (const p of pseudo) box.append(renderField(p, depth + 1));
+					for (const k of real) box.append(renderField(k, depth + 1));
+					cell.append(box);
+				}
+				return cell;
+			}
+			/** 一格里面的一行：标题 + 正文；自己还有下级就再缩进一层（不再套框）。 */
+			function renderField(n, depth) {
+				const { pseudo, real } = unitRows(n);
+				const f = el("div", "ff-field");
+				f.dataset.depth = String(depth);
+				f.append(nodeCardEl(n));
+				if (pseudo.length || real.length) {
+					const box = el("div", "ff-fields");
+					for (const p of pseudo) box.append(renderField(p, depth + 1));
+					for (const k of real) box.append(renderField(k, depth + 1));
+					f.append(box);
+				}
+				return f;
+			}
+			/** 一个单元：没有下级 = 一张卡；有下级 = 大框 + 格子。 */
+			function renderUnit(n, depth) {
+				const { pseudo, real } = unitRows(n);
+				const unit = el("div", "ff-unit");
+				unit.dataset.depth = String(depth);
+				if (!pseudo.length && !real.length) {
+					unit.className += " ff-leaf";
+					if (String(n.kind || "") === "media") unit.className += " media";
+					if (n.doc && n.doc.kind === "table") unit.className += " tbl";
+					unit.append(nodeCardEl(n));
+					return unit;
+				}
+				const panel = el("div", "ff-panel");
+				panel.append(nodeCardEl(n));
+				if (real.length) {
+					const cells = el("div", "ff-cells");
+					for (const k of real) cells.append(renderCell(k, depth + 1));
+					panel.append(cells);
+				}
+				if (pseudo.length) {
+					const fields = el("div", "ff-fields");
+					for (const p of pseudo) fields.append(renderField(p, depth + 1));
+					panel.append(fields);
+				}
+				unit.append(panel);
+				return unit;
+			}
+
 			function draw() {
 				/* 重画会把 ops-on 冲掉：只要 PIN_KEY 还在，画完补钉一次（挪完连点 ↑↓ 靠它） */
 				try { if (PIN_KEY) queueMicrotask(() => { try { pinOps(PIN_KEY); } catch (e) { /* 忽略 */ } }); } catch (e) { /* 忽略 */ }
@@ -7517,20 +7630,19 @@ function openImageNodePicker(n, mode) {
 				if (sig !== SIG.tree) {
 					SIG.tree = sig;
 					world.innerHTML = "";
-					const top = el("div", "ff-tree");
+					const flow = el("div", "ff-flow");
 					/*
-					 * ★ 2026-12-07 用户：「去掉那个最大的节点，建立节点直接由右键发起」。
-					 *
-					 * 根节点原来兼职两件事，现在各自有了新家：
-					 *   · 片名 → 顶栏 meta（见 draw 开头）
-					 *   · 顶层 ＋ → 画布右键（见 stage 的 contextmenu）
-					 * 外层 .ff-tree 保留：placeRight / drawConnectors / ResizeObserver 都按
-					 * `world > .ff-tree` 找根，留着它就不用改这些调用点。
-					 * 顶层列加 ff-top：不再有父节点，去掉那 34px 的缩进。
+					 * ★ 2026-12-07 画布 v2：顶层从左到右 = 先后。
+					 * 根节点已去掉（见 stage 的 contextmenu），片名在顶栏 meta。
+					 * 顶层顺序 = 宿主的 flowRank（参考资料 → 内容 → 画风 → 独立媒体 → 分镜 → 其它），
+					 * 同一档内保持数组顺序。
 					 */
-					const col = el("div", "ff-kids ff-top" + (LAYOUT === "h" ? " row" : ""));
 					const stagesAll = p.stages || [];
-					const shown = FOCUS ? stagesAll.filter((s) => String(s.key) === FOCUS) : stagesAll;
+					const shown0 = FOCUS ? stagesAll.filter((s) => String(s.key) === FOCUS) : stagesAll;
+					const shown = shown0
+						.map((s, i) => ({ s, i }))
+						.sort((a, b) => (Number(a.s.flowRank) || 50) - (Number(b.s.flowRank) || 50) || a.i - b.i)
+						.map((x) => x.s);
 					/*
 					 * ⚠ 一棵节点渲染失败会让**整块画布空白**（innerHTML 已经先清了），浏览器里什么都看不到。
 					 * 这里兜住并把原因画在画布上 —— 空白画布是最糟的失败方式。
@@ -7538,7 +7650,7 @@ function openImageNodePicker(n, mode) {
 					const bad = [];
 					for (const s of shown) {
 						try {
-							col.append(branch(s));
+							flow.append(renderUnit(s, 1));
 						} catch (e) {
 							bad.push(String(s.title || s.key) + "：" + String((e && e.message) || e));
 							console.error("[filmflow] 节点渲染失败", s && s.title, e);
@@ -7547,13 +7659,13 @@ function openImageNodePicker(n, mode) {
 					if (!stagesAll.length) {
 						const hint = el("div", "ff-empty", "右键空白处 → 新建第一个节点");
 						hint.style.padding = "4px 6px";
-						col.append(hint);
+						flow.append(hint);
 					}
 					if (bad.length) {
 						const box2 = el("div", "ff-empty", "渲染失败（" + bad.length + " 处）：\n" + bad.join("\n"));
 						box2.style.whiteSpace = "pre-wrap";
 						box2.style.maxWidth = "900px";
-						top.append(box2);
+						flow.append(box2);
 					}
 					if (FOCUS && shown.length === 0) {
 						/* 聚焦的节点被删了：自动回全图，不留空白 */
@@ -7561,66 +7673,40 @@ function openImageNodePicker(n, mode) {
 						try { localStorage.removeItem("ff.focus"); } catch { /* 忽略 */ }
 						SIG.tree = "";
 					}
-					top.append(col);
 					/*
 					 * 剪辑节点（2026-11-30）：画布上的一个节点，不是新页面。
-					 * ⚠ 角色卡不挂它（2026-12-02）：卡没有时间轴，挂上去只会报
-					 * 「读时间轴失败：这不是一部已发现片：card:…」，还会盖住整张卡。
-					 * ★ 2026-12-04 用户：「不要一个新项目一建立就默认存在，应该从分镜脚本后面新建」
-					 *   ⇒ 只有 project.json 里 `clip: true` 的片才挂；开它用「分镜脚本」节点 ＋ 菜单里那一项。
+					 * ⚠ 角色卡不挂它（2026-12-02）：卡没有时间轴。
+					 * ★ 2026-12-07：放在流程行**最后**（最右），不再绝对定位。
 					 */
 					if (!CARD && p.clip) {
-						try { col.prepend(mountEditNode(p.root)); } catch (e) { ccDiag("[剪辑] 节点挂载失败：" + String((e && e.message) || e)); }
+						try {
+							const cu = el("div", "ff-unit ff-clip");
+							cu.append(mountEditNode(p.root));
+							flow.append(cu);
+						} catch (e) { ccDiag("[剪辑] 节点挂载失败：" + String((e && e.message) || e)); }
 					}
 					const needFit = !CARD && String(p.root || '') !== FIT_ROOT;
 					if (needFit) FIT_ROOT = String(p.root || '');
-					world.append(top);
-					placeRight(world);
-					layoutBraces(world);
+					world.append(flow);
 					applyView();
 					if (needFit) { try { fit(); } catch { /* 量不出来就算了 */ } }
 					/*
-					 * ★ 兜底重画（2026-10-30 用户报「节点/线段飘在空中」）。
-					 *
-					 * 当场量过：每个节点底边都对得上自己那根线（35 个节点 0 错位），
-					 * 所以不是算法错，是**画的时机**错 —— 这一帧量到的位置可能是
-					 * 内容还没铺开、字体还没加载、或窗口刚从隐藏变可见的中间态。
-					 * ⇒ 画完再补三次：下一帧、字体就绪、刚切回画布的那一下。
+					 * 父子关系用框表达，不再画结构线；只剩「图片节点 → 分镜行」那种连接线。
+					 * 表格/剪辑节点的宽度是延迟算出来的 ⇒ 下一帧、字体就绪、2.7s 各补一次。
 					 */
-					const again = () => { try { placeRight(world); drawConnectors(world); if (needFit) fit(); } catch { /* 画失败不影响别处 */ } };
-					/*
-					 * 剪辑节点自己的宽度由 fitNodeWidth 在 400/1200/2500ms 才定下来（它要量可视区），
-					 * 那之后 world 的宽高和"表格右缘 + 间距"都可能变 ⇒ 2.7s 时重摆一次。
-					 */
+					const again = () => { try { if (needFit) fit(); } catch { /* 画失败不影响别处 */ } };
 					try {
 						clearTimeout(window.__ffReplace);
-						window.__ffReplace = setTimeout(() => { try { placeRight(world); drawConnectors(world); if (needFit) fit(); } catch { /* 忽略 */ } }, 2700);
+						window.__ffReplace = setTimeout(() => { try { if (needFit) fit(); } catch { /* 忽略 */ } }, 2700);
 					} catch { /* 忽略 */ }
 					requestAnimationFrame(again);
 					requestAnimationFrame(() => requestAnimationFrame(again));
 					try { if (document.fonts && document.fonts.ready) document.fonts.ready.then(again); } catch { /* 忽略 */ }
-					/*
-					 * ★ 盯的是**根树的盒子**，不是 world 的盒子（2026-11-03 修）。
-					 *
-					 * 原来那个 ResizeObserver 只观察 world：world 是铺满舞台的定尺寸容器（实测 1100px 高，
-					 * 内容 1036px），内容变高变矮它一点不动 ⇒ 永远不触发。
-					 * 那个「每 2 秒比 svg 尺寸 vs world.scrollHeight」的哨兵同样失效（svg 自己撑着 scrollHeight）。
-					 * 实测现场：分镜脚本那张表在 1200ms 补算折叠高度，矮下 126px，根节点（align-items:center）
-					 * 跟着上移 63px，三条导线留在老位置 —— 屏幕上就是「线从节点旁边的空气里长出来」。
-					 * ⇒ 换成盯根树：高度一变就在下一帧重画（用现成的 redrawLines，帧级防抖）。
-					 */
-					if (linesRO && world._ffObsTree !== top) {
+					if (linesRO && world._ffObsTree !== flow) {
 						try { if (world._ffObsTree) linesRO.unobserve(world._ffObsTree); } catch { /* 忽略 */ }
-						linesRO.observe(top);
-						world._ffObsTree = top;
+						linesRO.observe(flow);
+						world._ffObsTree = flow;
 					}
-					/*
-					 * ⚠ 2026-10-21 起**不再自动"适应窗口"**。
-					 *
-					 * 节点现在直接显示正文（用户要求），整张树很高很宽；
-					 * 一进来就 fit() 会把正文缩成看不清的小字（实测截图）。
-					 * ⇒ 默认 100%、从左上角看起；要总览就点顶栏「适应窗口」。
-					 */
 				}
 				/*
 				 * ★ **第一次画出来时，把"正在看的是这部"告诉宿主一次。**

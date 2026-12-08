@@ -75,6 +75,7 @@ import {
   childrenWarnings,
   templateIdOf,
   containerOnlyParentOf,
+  flowRankOf,
   OPTIONAL_DEP_ROLES,
 } from './host/node-rules.js';
 import { defaultProject } from './host/default-project.js';
@@ -877,18 +878,51 @@ function migrateProjectStructure(root, opts = {}) {
   return { ok: true, root, changed, fixes, warnings };
 }
 
-/** 对所有已发现的片子跑一次迁移（只跑没有标记的）。 */
+/** 对所有已发现的片子跑一次迁移（结构迁移只跑没有标记的；流程重排幂等、每次都查）。 */
 function migrateAllProjects(roots, explicit) {
   const out = [];
   for (const root of discoverProjects(roots, explicit)) {
     try {
-      out.push(migrateProjectStructure(root));
+      const r0 = migrateProjectStructure(root);
+      let flow = null;
+      try { flow = migrateFlowOrder(root); } catch (e2) { trace('[流程重排] ' + root + ' 失败：' + String((e2 && e2.message) || e2)); }
+      out.push({ ...r0, flow });
     } catch (e) {
       trace('[迁移] ' + root + ' 失败：' + String((e && e.message) || e));
       out.push({ ok: false, root, error: String((e && e.message) || e) });
     }
   }
   return out;
+}
+
+/**
+ * 顶层节点的流程顺序重排（2026-12-07 用户：「重排」）。
+ *
+ * 只动 `stages` 数组顺序和 `no` 编号；子节点、正文、依赖、文件一个都不碰。
+ * 档位见 node-rules 的 FLOW_RANK：参考资料 → 内容层 → 画风 → 独立媒体 → 分镜 → 其它。
+ * 同一档内保持原来的相对顺序（稳定排序）。已经有序就一个字节都不写。
+ */
+function migrateFlowOrder(root) {
+  const abs = join(root, DECL);
+  let decl;
+  try { decl = JSON.parse(readFileSync(abs, 'utf8')); } catch { return { ok: false, skipped: true }; }
+  if (!Array.isArray(decl.stages)) return { ok: false, skipped: true };
+  const tpls = readTemplates();
+  const rank = (n) => flowRankOf(templateIdOf(n, tpls));
+  const before = decl.stages.map((n) => String((n && (n.key || n.title)) || ''));
+  const sorted = decl.stages.slice().sort((a, b) => rank(a) - rank(b));   // V8 的 sort 稳定
+  const after = sorted.map((n) => String((n && (n.key || n.title)) || ''));
+  if (before.join('\u0000') === after.join('\u0000')) return { ok: true, changed: false };
+  const bak = backup(root, abs);
+  decl.stages = sorted;
+  renumber(decl.stages);
+  writeFileSync(abs, JSON.stringify(decl, null, 2) + '\n', 'utf8');
+  logChange(root, {
+    op: 'move', key: '', title: '', by: 'migrate',
+    why: '按流程档位重排顶层（用户 2026-12-07：独立的图片/视频/音频在分镜前，剧本那些在画风前）',
+    detail: before.join(' / ') + ' → ' + after.join(' / '),
+  });
+  return { ok: true, changed: true, backup: bak };
 }
 
 /**
@@ -3630,7 +3664,18 @@ function structureOp(root, op) {
      * 老项目里的 group 字段保留兼容（没有代码再读写它）。
      */
     if (!loc) {
-      stages.push(node);
+      /*
+       * 顶层按流程档位插入（2026-12-07 用户定）：
+       * 参考资料 → 内容层 → 画风 → 独立媒体 → 分镜 → 其它。
+       * 同一档里新节点放在该档最后，不打断用户已有的相对顺序。
+       */
+      const myRank = flowRankOf(tplId);
+      let at2 = stages.length;
+      for (let i = 0; i < stages.length; i++) {
+        const r = flowRankOf(templateIdOf(stages[i], readTemplates()));
+        if (r > myRank) { at2 = i; break; }
+      }
+      stages.splice(at2, 0, node);
     } else {
       // 加在某个节点下面
       const parent = loc.node;
@@ -3656,23 +3701,28 @@ function structureOp(root, op) {
      * ★ 图片节点自动认画风（2026-11-10 用户：「凡是 agent 按正常流程内建的图片节点都应该自动与风格
      *   建立联系，现在图片的风格里面什么都没有」）。
      *
-     * 规矩：图片节点建出来就带三样 —— media.lookKey（引用哪个画风）、media.stylePrompt（画风口径
+     * 2026-12-07：**独立的视频节点也按同一规则读风格**（用户：「最多是像图片节点一样读风格」）。
+     *
+     * 规矩：图片/视频节点建出来就带三样 —— media.lookKey（引用哪个画风）、media.stylePrompt（画风口径
      * 的**快照**，方便看/改）、dependsOn←画风节点（连线 + 过期传播）。
      * 画风怎么认：全片只有一个「单套画风」就用它；有多个就不填（多套画风的片子要显式指定）。
      * 口径从画风节点的产物文件里取第一行正文（那行就是"媒介+画风+色调+质感"）。
      */
-    if (String(node.kind || '') === 'media' && String(node.media?.type || '') === 'image') {
-      const looks = [];
-      const walkLook = (l) => { for (const x of l || []) { if (!x) continue; if (String(x.template || '') === 'look-one') looks.push(x); walkLook(x.children); } };
-      walkLook(decl.stages);
-      if (looks.length === 1) {
-        const lk = String(looks[0].key || '');
-        if (lk && lk !== key) {
-          const lookText = lookInfoOf(root, looks[0]).text;
-          node.media = { ...(node.media || {}), lookKey: lk, stylePrompt: lookText };
-          node.dependsOn = Array.isArray(node.dependsOn) ? node.dependsOn.map(String) : [];
-          if (!node.dependsOn.includes(lk)) node.dependsOn.push(lk);
-          trace('[结构] 图片节点自动认画风：' + key + ' ← ' + lk + (lookText ? '（口径 ' + lookText.length + ' 字）' : '（画风还没写口径）'));
+    {
+      const mt = String(node.media?.type || '');
+      if (String(node.kind || '') === 'media' && (mt === 'image' || mt === 'video')) {
+        const looks = [];
+        const walkLook = (l) => { for (const x of l || []) { if (!x) continue; if (String(x.template || '') === 'look-one') looks.push(x); walkLook(x.children); } };
+        walkLook(decl.stages);
+        if (looks.length === 1) {
+          const lk = String(looks[0].key || '');
+          if (lk && lk !== key) {
+            const lookText = lookInfoOf(root, looks[0]).text;
+            node.media = { ...(node.media || {}), lookKey: lk, stylePrompt: lookText };
+            node.dependsOn = Array.isArray(node.dependsOn) ? node.dependsOn.map(String) : [];
+            if (!node.dependsOn.includes(lk)) node.dependsOn.push(lk);
+            trace('[结构] ' + (mt === 'video' ? '视频' : '图片') + '节点自动认画风：' + key + ' ← ' + lk + (lookText ? '（口径 ' + lookText.length + ' 字）' : '（画风还没写口径）'));
+          }
         }
       }
     }
@@ -4194,6 +4244,14 @@ function structureOp(root, op) {
     const bak = backup(root, abs);
     const [n] = loc.list.splice(i, 1);
     loc.list.splice(j, 0, n);
+    /*
+     * 顶层的先后由流程档位决定（2026-12-07 用户选「画布自动按类别排」）：
+     * 跨档移动 = 无效，节点会在自己那一档里挪不动；同档内 ↑↓ 照常。
+     */
+    if (loc.list === decl.stages) {
+      const rk = (x) => flowRankOf(templateIdOf(x, readTemplates()));
+      decl.stages.sort((a, b) => rk(a) - rk(b));   // V8 的 sort 稳定，同档内的相对顺序不变
+    }
     pushUndo(readFileSync(abs, 'utf8'));  // 撤销快照（放在 renumber 之前 = 原样保存上一版）
     renumber(decl.stages);  // 显示编号按位置重算；key 不动 ⇒ 依赖、同步记录全不受影响
     writeFileSync(abs, JSON.stringify(decl, null, 2) + '\n', 'utf8');
@@ -4752,6 +4810,11 @@ function buildStage(root, raw, path, dp, parentGroup, parentRole) {
      * 认不出是空串 —— 画布据此判断"这个节点是不是已知模板的叶子"。
      */
     template: tplId,
+    /**
+     * 顶层节点的流程档位（2026-12-07）：画布按它排序顶层单元，同档内保持数组顺序。
+     * 见 node-rules 的 FLOW_RANK（参考资料 → 内容 → 画风 → 独立媒体 → 分镜 → 其它）。
+     */
+    flowRank: flowRankOf(tplId),
     /**
      * 这个节点下面能建哪些模板（R57，宿主算好的白名单）。
      * 空数组 = 叶子（画布不显示 ＋）；画布菜单只列这些 id。
