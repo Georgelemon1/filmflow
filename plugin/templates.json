@@ -326,6 +326,33 @@
       "noBody": true
     },
     {
+      "id": "character-module",
+      "title": "角色模块",
+      "group": "story",
+      "feed": "up",
+      "shape": {
+        "kind": "list",
+        "item": "文字块",
+        "fields": [
+          {
+            "key": "title",
+            "label": "文字块",
+            "type": "line"
+          },
+          {
+            "key": "body",
+            "label": "内容",
+            "type": "text"
+          }
+        ]
+      },
+      "autoChildren": [
+        "media-image",
+        "media-audio"
+      ],
+      "doctrine": "【任务】一个角色 = 一个模块：**一个 md 文件**里按 `## 文字块` 写这个人的全部文字（身份 / 外貌 / 服装 / 性格…想加哪一类就加一节），模块里固定挂两个媒体节点：图片（参考图 / 生成图）和音频（音色）。\n【读】剧本、人物名册、参考资料。\n【写】本节点的一个 md 文件：每个文字块一个 `## 标题` 小节。\n【格式】\n   ## 身份\n   几行「标签：内容」\n   ## 服装\n   按场合写整套\n【规矩】媒体节点是模块固定的，不要删；只有用户能点生成；文字块的标题就是这一类的名字，用户可以自己加/改。\n"
+    },
+    {
       "id": "identity",
       "title": "身份",
       "group": "story",
@@ -846,7 +873,8 @@
         "character-one",
         "scene-one",
         "prop-one",
-        "look-one"
+        "look-one",
+        "character-module"
       ],
       "shape": {
         "kind": "text"
@@ -870,7 +898,8 @@
         "character-one",
         "scene-one",
         "prop-one",
-        "look-one"
+        "look-one",
+        "character-module"
       ]
     },
     {

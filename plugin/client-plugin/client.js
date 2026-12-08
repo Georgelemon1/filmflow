@@ -5718,9 +5718,12 @@ function openImageNodePicker(n, mode) {
 						/*
 						 * 有下游伪节点时，标题下面只留一行极简提示 —— 内容都在下游那一列。
 						 * 用户：「内容不要显示在节点标题下面，要像子节点一样展开在下游」。
+						 * 角色模块（2026-12-08）例外：它下面就是自己的图/音/文字块，
+						 * 再来一句「N 条，见下游」是废话 ⇒ 这行直接不显示。
 						 */
 						bd.className += " count";
-						bd.textContent = "（" + n.content.length + " 条，见下游）";
+						if (String(n.template || "") === "character-module") bd.style.display = "none";
+						else bd.textContent = "（" + n.content.length + " 条，见下游）";
 					} else if (body) {
 						bd.textContent = body;
 						/* 2026-12-02 用户：「不要有收起功能」—— 正文不再折叠，永远全显示 */
@@ -5854,6 +5857,17 @@ function openImageNodePicker(n, mode) {
 							});
 							ops.append(saveCardBtn);
 						}
+					}
+					/* 角色模块（2026-12-08 原型）：文字块不是节点，是同一个 md 里的 ## 小节。
+					 * 「＋块」只往文件末尾补一节空标题，具体叫什么、写什么，点进去改。 */
+					if (String(n.template || "") === "character-module") {
+						const addBlk = el("button", "ff-op", "＋块");
+						addBlk.title = "加一个文字块（同一个 md 文件里的 ## 小节）";
+						addBlk.addEventListener("click", (ev) => {
+							ev.stopPropagation();
+							structure({ type: "appendSection", key: n.key });
+						});
+						ops.append(addBlk);
 					}
 					/* 表格节点：看是表格，改要进原文编辑（✎） */
 					if (n.doc && n.doc.kind === "table") {
@@ -7580,7 +7594,8 @@ function openImageNodePicker(n, mode) {
 			function isContainerNode(n) {
 				return CONTAINER_TEMPLATES.has(String((n && n.template) || ""));
 			}
-			/** 一个节点名下的“行”：文件里的小节（伪节点）在前，真子节点在后。 */
+			/** 一个节点名下的“行”：媒体子节点在前，文件里的小节（伪节点）居中，其余子节点在后。
+			 *  角色模块要的就是这个顺序：上面先看人长什么样、什么声音，再往下读身份/外貌/服装。 */
 			function unitRows(n) {
 				const isAggregate = String(n.kind || "") === "aggregate";
 				const nameOnly = String(n.items || "") === "title"
@@ -7588,47 +7603,57 @@ function openImageNodePicker(n, mode) {
 						&& n.shape.fields.length === 1
 						&& String((n.shape.fields[0] || {}).key || "") === "title");
 				const pseudo = isAggregate ? [] : (n.content || []).map((c) => ({ ...c, pseudo: true, onlyTitle: nameOnly }));
-				return { pseudo, real: Array.isArray(n.children) ? n.children : [] };
+				const kids = Array.isArray(n.children) ? n.children : [];
+				const media = kids.filter((c) => String((c && c.kind) || "") === "media");
+				const rest = kids.filter((c) => String((c && c.kind) || "") !== "media");
+				return { pseudo, real: media.concat(rest), media, rest };
 			}
 			function nodeCardEl(n) {
 				return String(n.kind || "") === "media" ? mediaNodeEl(n) : nodeEl(n);
 			}
 			/** 一个格子（容器里的一格）：容器继续套大框，普通节点是「卡片 + 行」。 */
 			function renderCell(n, depth) {
-				const { pseudo, real } = unitRows(n);
+				const { pseudo, media, rest } = unitRows(n);
 				const cell = el("div", "ff-cell");
 				cell.dataset.depth = String(depth);
-				if (isContainerNode(n) && (pseudo.length || real.length)) {
+				if (isContainerNode(n) && (pseudo.length || media.length || rest.length)) {
 					cell.className += " auto";
 					cell.append(renderUnit(n, depth));
 					return cell;
 				}
 				cell.append(nodeCardEl(n));
-				if (pseudo.length || real.length) {
+				/*
+				 * 角色模块的阅读顺序（2026-12-08）：先看长什么样 / 什么声音（媒体子节点），
+				 * 再往下读身份/外貌/服装这些文字块。媒体在这里是**固定成员**，不是普通下级。
+				 */
+				if (pseudo.length || media.length || rest.length) {
 					const box = el("div", "ff-fields");
+					for (const k of media) box.append(renderField(k, depth + 1));
 					for (const p of pseudo) box.append(renderField(p, depth + 1));
-					for (const k of real) box.append(renderField(k, depth + 1));
+					for (const k of rest) box.append(renderField(k, depth + 1));
 					cell.append(box);
 				}
 				return cell;
 			}
 			/** 一格里面的一行：标题 + 正文；自己还有下级就再缩进一层（不再套框）。 */
 			function renderField(n, depth) {
-				const { pseudo, real } = unitRows(n);
+				const { pseudo, media, rest } = unitRows(n);
 				const f = el("div", "ff-field");
 				f.dataset.depth = String(depth);
 				f.append(nodeCardEl(n));
-				if (pseudo.length || real.length) {
+				if (pseudo.length || media.length || rest.length) {
 					const box = el("div", "ff-fields");
+					for (const k of media) box.append(renderField(k, depth + 1));
 					for (const p of pseudo) box.append(renderField(p, depth + 1));
-					for (const k of real) box.append(renderField(k, depth + 1));
+					for (const k of rest) box.append(renderField(k, depth + 1));
 					f.append(box);
 				}
 				return f;
 			}
 			/** 一个单元：没有下级 = 一张卡；有下级 = 大框 + 格子。 */
 			function renderUnit(n, depth) {
-				const { pseudo, real } = unitRows(n);
+				const { pseudo, media, rest } = unitRows(n);
+				const real = media.concat(rest);   // 媒体在前：模块先看图/音，再读文字
 				const unit = el("div", "ff-unit");
 				unit.dataset.depth = String(depth);
 				if (!pseudo.length && !real.length) {

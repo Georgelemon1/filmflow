@@ -3886,7 +3886,12 @@ function structureOp(root, op) {
     const autoMade = [];
     for (const kid of autoKids) {
       const kidTitle = String(tplOf(kid)?.title || '');
-      if (existing.has(kid + '|' + kidTitle)) {
+      /*
+       * 角色模块（2026-12-08）：图片/音频是**每个模块自己的**固定子节点，
+       * 不能按"全片已有一个图片节点"跳过 —— 每个角色都要有自己那张参考图。
+       */
+      const perParentKid = kid === 'media-image' || kid === 'media-audio';
+      if (!perParentKid && existing.has(kid + '|' + kidTitle)) {
         trace('[结构] 下挂节点已存在，跳过：' + kidTitle);
         continue;
       }
@@ -4277,6 +4282,42 @@ function structureOp(root, op) {
 
     return { ok: true, type, src: srcRel, before: oldTitle, title: newTitle, backup: bak, leftOld, autoUnified: unified };
   }
+  /*
+   * appendSection：给「一个角色一个模块」加一个文字块（2026-12-08 原型）。
+   *
+   * 角色模块的正文是一个 md 文件，文字块 = 文件里的 `## 标题` 小节。
+   * 用户在画布上点「＋块」时，这里只往文件末尾补一个小节，内容留空让他点进去写 ——
+   * 不建节点、不动 project.json 结构（所以不进 stages、不参与依赖）。
+   */
+  if (type === 'appendSection') {
+    const key = String(op.key || '');
+    const loc = locateNodeLoose(stages, key);
+    if (!loc) throw new Error('没有这个节点：' + key);
+    const node = loc.node;
+    const rel = String((Array.isArray(node.md) ? node.md[0] : '') || '').replace(/\\/g, '/');
+    if (!rel) throw new Error('这个节点没有正文文件，加不了文字块');
+    const target = join(root, ...rel.split('/'));
+    if (!existsSync(target)) throw new Error('正文文件还不存在：' + rel);
+    const before = readFileSync(target, 'utf8');
+    /* 名字去重：新文字块 / 新文字块-2 / …（文件名里已有同名小节就换下一个） */
+    const used = new Set(
+      before.split(/\r?\n/)
+        .map((l) => { const m = l.match(/^#{1,6}\s+(.*)$/); return m ? m[1].trim() : ''; })
+        .filter(Boolean),
+    );
+    const base = String(op.title || '新文字块').trim() || '新文字块';
+    let name = base;
+    for (let i = 2; used.has(name); i++) name = base + '-' + i;
+    const bak = backup(root, target);
+    const out = before.replace(/\s+$/, '') + '\n\n## ' + name + '\n\n';
+    writeFileSync(target, out, 'utf8');
+    logChange(root, {
+      op: type, key, title: String(node.title || key), by: op.by || 'user', why: op.why || '',
+      detail: rel + ' §' + name,
+    });
+    return { ok: true, type, key, section: name, src: rel, backup: bak };
+  }
+
   if (type === 'move') {
     const key = String(op.key || '');
     const loc = locateNodeLoose(stages, key);

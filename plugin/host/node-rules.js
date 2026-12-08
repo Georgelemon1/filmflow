@@ -145,6 +145,8 @@ export const HIDDEN_MENU_ROLES = new Set(['gen-video', 'gen-image', 'gen-audio']
  */
 export const CONTAINER_ONLY = {
   'character-one': 'character',
+  /* 角色模块（2026-12-08）：一个角色 = 一个模块节点，只能挂在「人物」容器下 */
+  'character-module': 'character',
   'scene-one': 'scene',
   'prop-one': 'props',
   'look-one': 'look',
@@ -478,11 +480,18 @@ const TEMPLATE_IDENTITY = {
   'costume-bottom': { kind: 'attr', masters: ['costume'], children: [], label: '服装' },
   'costume-shoes': { kind: 'attr', masters: ['costume'], children: [], label: '服装' },
 
-  character: { kind: 'aggregate', children: ['character-one'] },
+  character: { kind: 'aggregate', children: ['character-one', 'character-module'] },
   'character-one': {
     kind: 'aggregate',
     masters: ['character'],
     children: ['identity', 'personality', 'appearance', 'costume'],
+    label: '人物',
+  },
+  /* 角色模块：文字块是一个 md 里的 ## 小节，固定挂图片/音频两个媒体子节点 */
+  'character-module': {
+    kind: 'aggregate',
+    masters: ['character'],
+    children: ['media-image', 'media-audio'],
     label: '人物',
   },
 };
@@ -505,6 +514,7 @@ const IDENTITY_BY_TITLE = {
   身份: 'identity', 性格: 'personality', 外貌: 'appearance', 服装: 'costume',
   上装: 'costume-top', 下装: 'costume-bottom', 鞋: 'costume-shoes',
   人物: 'character', 单个角色: 'character-one', '人物·单人': 'character-one',
+  角色模块: 'character-module',
 };
 
 /** 节点标题 → 身份；认不出返回 null。先精确匹配，再按最长的后缀匹配。 */
@@ -612,7 +622,7 @@ export const TEMPLATE_CHILDREN = {
     'worldview', 'cognition',
     'blank',
   ],
-  character: ['character-one'],
+  character: ['character-one', 'character-module'],
   /* 2026-11-05：场景/道具改成"主体容器"（一个场景/道具一个节点，标题=名字） */
   scene: ['scene-one'],
   props: ['prop-one'],
@@ -620,6 +630,9 @@ export const TEMPLATE_CHILDREN = {
   /* 2026-12-02 用户：画风节点是容器 → 画风一 → [口径, 参考图] 两格平行 */
   'look-one': ['look-text', 'media-image'],
   'character-one': ['identity', 'personality', 'appearance', 'costume'],
+  /* 角色模块（2026-12-08）：固定挂图片（参考图/生成图）和音频（音色）两个媒体子节点；
+   * 文字块不是节点 —— 它们是一个 md 文件里的 ## 小节，用户可以自己加/改。 */
+  'character-module': ['media-image', 'media-audio'],
   costume: ['costume-top', 'costume-bottom', 'costume-shoes'],
   worldview: ['blank'],
   /*
