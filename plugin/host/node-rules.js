@@ -197,6 +197,23 @@ export const FLOW_RANK = {
 /** 未知 / 自建模板的档位（排在分镜之后、剪辑之前）。 */
 export const FLOW_RANK_OTHER = 50;
 
+/*
+ * 一部片只能有一份的模板（2026-12-08 用户：「不应该允许重复建立某个模块」）。
+ *
+ * 指"板块 / 容器"这一层：人物、场景、道具、画风、剧本、分镜脚本、参考资料，
+ * 以及剧本下面派生出来的 世界观 / 认知层 / 大纲。
+ * **不包含**各自容器里的主体节点（角色模块 / 单个场景 / 单个道具 / 单套画风）——
+ * 那些本来就该有很多个；也不包含生成视频这类媒体节点（一条镜头一个）。
+ */
+export const UNIQUE_TEMPLATES = new Set([
+  'facts', 'character', 'scene', 'props', 'look', 'script', 'storyboard', 'ref-file',
+  'worldview', 'cognition', 'outline',
+]);
+
+export function isUniqueTemplate(tplId) {
+  return UNIQUE_TEMPLATES.has(String(tplId || ''));
+}
+
 /** 模板 id → 流程档位（画布顶层排序、新建插入位置都读这一份）。 */
 export function flowRankOf(tplId) {
   const v = FLOW_RANK[String(tplId || '')];

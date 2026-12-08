@@ -6047,7 +6047,10 @@ function openImageNodePicker(n, mode) {
 				const boxW = Math.max(88, Math.min(inGrid ? 150 : 300, Math.round((maxH * ratio[0]) / ratio[1])));
 				const absUrl = (u) => String(u || "").startsWith("/") ? String(u) : "";
 				const src = last
-					? (absUrl(last.src) || "/filmflow/assets?action=file&root=" + encodeURIComponent(n.root || current()?.root || "") + "&p=" + encodeURIComponent(last.src))
+					? (last.ref
+						/* 2026-12-08：最新那张可能是"从本地挂上去的图"，走 refs/file 才取得到 */
+						? "/filmflow/refs/file?root=" + encodeURIComponent(n.root || current()?.root || "") + "&p=" + encodeURIComponent(last.src)
+						: (absUrl(last.src) || "/filmflow/assets?action=file&root=" + encodeURIComponent(n.root || current()?.root || "") + "&p=" + encodeURIComponent(last.src)))
 					: "";
 				/* 参考图（D39）：没有生成图时，预览框里就显示这张主体的参考图（用户：图就放预览框里） */
 				const refImgs = Array.isArray(n.mediaImages) ? n.mediaImages : [];
@@ -6069,6 +6072,11 @@ function openImageNodePicker(n, mode) {
 					img.src = src;
 					img.loading = "lazy";
 					box.append(img);
+					/* 2026-12-08：凭什么显示哪张 —— 最新的那张。挂上来的图也参与比时间，胜出就打「参考图」角标 */
+					if (last.ref) {
+						box.className += " hasref";
+						box.append(el("div", "ff-media-ref-tag", "参考图"));
+					}
 				} else if (!last && type === "image" && refFirst) {
 					/* 没有生成图 → 预览框显示参考图；生成了新图就替换成生成图 */
 					const img = el("img");
@@ -6711,11 +6719,12 @@ function openImageNodePicker(n, mode) {
 				const legalRole = Array.isArray(allowed)
 					? list.filter((t) => allowed.includes(String(t.role || "other")))
 					: list;
+				const rootAdd = (() => {
+					try { const p = current(); return p && Array.isArray(p.rootCanAdd) ? p.rootCanAdd : null; } catch { return null; }
+				})();
 				const canAdd = Array.isArray(parent.canAdd)
 					? parent.canAdd
-					: (parentRole === "root" && ROLE_RULES && Array.isArray(ROLE_RULES.rootCanAdd)
-						? ROLE_RULES.rootCanAdd
-						: null);
+					: (parentRole === "root" ? (rootAdd || (ROLE_RULES && Array.isArray(ROLE_RULES.rootCanAdd) ? ROLE_RULES.rootCanAdd : null)) : null);
 				const legal = Array.isArray(canAdd)
 					? list.filter((t) => canAdd.includes(String(t.id)))
 					: legalRole;

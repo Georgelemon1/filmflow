@@ -77,6 +77,7 @@ import {
   containerOnlyParentOf,
   flowRankOf,
   OPTIONAL_DEP_ROLES,
+  isUniqueTemplate,
 } from './host/node-rules.js';
 import { defaultProject } from './host/default-project.js';
 import { lintStoryboard, lintLine, neededSeconds } from './host/storyboard-lint.js';
@@ -1161,6 +1162,29 @@ function placementIssue(stages, templates, tplId, at, selfTitle) {
   const atKey = String(at || '');
   const loc = atKey ? locateNodeLoose(stages, atKey) : null;
   if (atKey && !loc) return { ok: false, error: '没有这个父节点：' + atKey };
+
+  /*
+   * 一部片只能有一份的板块（2026-12-08 用户：「不应该允许重复建立某个模块」）。
+   * 判据按**模板 id 全项目**数：两个「道具」/两个「分镜脚本」在画布上就是两个同名大板块。
+   * 主体节点（角色模块/单个场景/单个道具/单套画风）不在这个集合里，想建多少建多少。
+   */
+  if (isUniqueTemplate(id)) {
+    let exists = false;
+    const walkU = (list0) => {
+      for (const n of list0 || []) {
+        if (exists) return;
+        if (String((n && n.template) || '') === id) { exists = true; return; }
+        walkU(n && n.children);
+      }
+    };
+    walkU(stages);
+    if (exists) {
+      return {
+        ok: false,
+        error: '项目里已经有「' + String((tpl && tpl.title) || id) + '」了：这类板块一部片只能有一个。要加内容请加在它下面。',
+      };
+    }
+  }
 
   /*
    * 容器专属（2026-12-07 用户）：「这种具体代表元素主体的节点，必须或者说只能
@@ -3781,7 +3805,8 @@ function structureOp(root, op) {
     const mdInGlob = mdWant ? mdInsideFilesGlob(root, all, mdWant) : false;
     if (mdWant && mdTaken) trace('[结构] 产物路径已被占用，退回默认：' + mdWant);
     if (mdWant && !mdTaken && mdInGlob) trace('[结构] 产物路径落在文件型节点的目录里，退回默认：' + mdWant);
-    const mdRel = (mdWant && !mdTaken && !mdInGlob) ? mdWant : ('工艺/' + key + '.md');
+    const mdRel = (mdWant && !mdTaken && !mdInGlob) ? mdWant
+      : (String(tplId) === 'character-module' ? ('工艺/人物/' + key + '/角色.md') : ('工艺/' + key + '.md'));
     if (mdWant && !mdTaken && !mdInGlob) trace('[结构] 自建节点产物路径：' + mdRel);
     const node = {
       key,
@@ -3916,12 +3941,19 @@ function structureOp(root, op) {
     }
 
     const bak = backup(root, abs);
-    // 建空的产物文件（有个标题，agent 才知道往哪儿写）；files 型节点跳过
+    /*
+     * 建空的产物文件（有个标题，agent 才知道往哪儿写）；files 型节点跳过。
+     * 角色模块（2026-12-08）特殊：一建出来就给一个 `## 身份` 空文字块，
+     * 否则空文件解析不出 list（画布提示"不符合形态"），用户还得先点正文整份重写。
+     */
     if (node.md && node.md.length) {
       const artAbs = join(root, mdRel);
       try {
         mkdirSync(dirname(artAbs), { recursive: true });
-        if (!existsSync(artAbs)) writeFileSync(artAbs, '# ' + baseTitle + '\n', 'utf8');
+        if (!existsSync(artAbs)) {
+          const head = '# ' + (baseTitle || (String(tplId) === 'character-module' ? key : '')) + '\n';
+          writeFileSync(artAbs, head + (String(tplId) === 'character-module' ? '\n## 身份\n\n' : ''), 'utf8');
+        }
       } catch (e) {
         throw new Error('产物文件建不了：' + String((e && e.message) || e));
       }
@@ -8573,7 +8605,13 @@ function ensureImageNodes(root) {
           const s = String(src || '');
           if (!s || have.has(s)) continue;
           have.add(s);
-          add.push({ id: 'i' + have.size, src: s, by: 'legacy', at: new Date().toISOString() });
+          /*
+           * `at` 用**文件自己的 mtime**，不是"现在"。导入时间是假的先后顺序：
+           * attachLatest 按时间挑「最新的一张」，写"现在"会把旧图排到新成品后面。
+           */
+          let ms = 0;
+          try { ms = statSync(join(root, s.replace(/\\/g, '/').replace(/^\/+/, ''))).mtimeMs; } catch { ms = 0; }
+          add.push({ id: 'i' + have.size, src: s, by: 'legacy', at: new Date(ms || Date.now()).toISOString() });
         }
         if (add.length) {
           rec.images = [].concat(Array.isArray(rec.images) ? rec.images : [], add);
@@ -8898,6 +8936,11 @@ function attachRowGen(root, stages) {
       const latest = n && n.kind === 'media' && n.media && n.media.latest;
       const src = latest && String(latest.src || '');
       if (!src || String(n.media.type || 'image') !== 'image') return;
+      /*
+       * 2026-12-08：最新一张可能正是「从本地挂上去的参考图」（attachLatest 给的 ref:true）。
+       * 它不是生成成品，不许当成品抄进 outputs（会污染生成历史、还会反向影响"最新"的判定）。
+       */
+      if (latest.ref) return;
       /* 用户自己放进去的成品图不参与「采纳」（它已经在 latest 里，别再抄一份进 outputs） */
       if (latest.manual || String(latest.by || '') === 'user') return;
       const all = mediaNodesOf();
@@ -12785,6 +12828,19 @@ function migrateProjectOnce(root) {
       try {
         const p = buildProject(root);
         COST.build += Date.now() - pT0;
+        /*
+         * 唯一板块已经在片里 ⇒ 菜单里不再列（2026-12-08 用户：「不应该允许重复建立某个模块」）。
+         * 落盘校验已经会拒（placementIssue），这里只是让「＋」菜单干净：没有可重复点的项。
+         */
+        try {
+          const present = new Set();
+          const walkT = (l) => { for (const n of l || []) { if (n && n.template) present.add(String(n.template)); walkT(n && n.children); } };
+          walkT(p.stages || []);
+          const strip = (ids) => (Array.isArray(ids) ? ids.filter((x) => !(isUniqueTemplate(x) && present.has(String(x)))) : ids);
+          const walkC = (l) => { for (const n of l || []) { if (n) n.canAdd = strip(n.canAdd); walkC(n && n.children); } };
+          walkC(p.stages || []);
+          p.rootCanAdd = strip(rootCanAddTemplates(readTemplates()));
+        } catch { /* 菜单过滤失败不影响主流程：落盘那层仍会拒 */ }
         // 声明里写 hidden: true 就不列出来。比改全局配置合理 —— 局部决定。
         let hidden = false;
         if (existsSync(join(root, DECL))) {
