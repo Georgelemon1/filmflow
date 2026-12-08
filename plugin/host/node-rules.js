@@ -609,8 +609,8 @@ export const TEMPLATE_CHILDREN = {
    * 场景/道具是旧模板，同样属于"世界的客观信息"，允许挂进来。
    */
   facts: [
-    'character', 'worldview', 'cognition',
-    'scene', 'props', 'blank',
+    'worldview', 'cognition',
+    'blank',
   ],
   character: ['character-one'],
   /* 2026-11-05：场景/道具改成"主体容器"（一个场景/道具一个节点，标题=名字） */
@@ -623,13 +623,13 @@ export const TEMPLATE_CHILDREN = {
   costume: ['costume-top', 'costume-bottom', 'costume-shoes'],
   worldview: ['blank'],
   /*
-   * 2026-11-10 用户：「人物/世界观等节点应该建立在剧本的下面」。
-   * 剧本从"一条正文"变成故事树的主干 —— 人物/世界观/认知层/各类型设定件都挂在它下面，
-   * 场景/道具也允许挂（从剧本里抽出来的元素）。分镜不在这一层：它是下游，靠 dependsOn。
+   * 2026-12-07 用户：「人物应该跟场景、道具同级」。
+   * ⇒ 人物/场景/道具/画风是**顶层主体库**（它们读剧本，但不挂在剧本下面）；
+   *   剧本下面只留分析派生：世界观 / 认知层 / 大纲（从剧本里长出来的说明）。
+   * 分镜不在这一层：它是下游，靠 dependsOn。
    */
   script: [
-    'character', 'worldview', 'cognition',
-    'scene', 'props',
+    'worldview', 'cognition',
     /* 大纲（2026-11-12 用户定）：挂在剧本下面，只描述剧本结构 —— 派生视图，只读，不参与创作 */
     'outline',
     'blank',

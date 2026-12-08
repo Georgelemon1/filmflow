@@ -885,8 +885,10 @@ function migrateAllProjects(roots, explicit) {
     try {
       const r0 = migrateProjectStructure(root);
       let flow = null;
+      let char = null;
+      try { char = migrateCharacterToTop(root); } catch (e2) { trace('[人物上移] ' + root + ' 失败：' + String((e2 && e2.message) || e2)); }
       try { flow = migrateFlowOrder(root); } catch (e2) { trace('[流程重排] ' + root + ' 失败：' + String((e2 && e2.message) || e2)); }
-      out.push({ ...r0, flow });
+      out.push({ ...r0, flow, char });
     } catch (e) {
       trace('[迁移] ' + root + ' 失败：' + String((e && e.message) || e));
       out.push({ ok: false, root, error: String((e && e.message) || e) });
@@ -923,6 +925,48 @@ function migrateFlowOrder(root) {
     detail: before.join(' / ') + ' → ' + after.join(' / '),
   });
   return { ok: true, changed: true, backup: bak };
+}
+
+/**
+ * 人物容器上移顶层（2026-12-07 用户：「所以应该将人物与场景道具等同级」）。
+ *
+ * 只把 `template: 'character'` 的容器（连同整棵子树）从父节点下摘出来，放到它的
+ * **顶层祖先后面**；dependsOn（它读剧本）原样保留 —— 依赖/过期不靠父子关系表达。
+ * 幂等：人物已经在顶层就一个字节都不写。
+ */
+function migrateCharacterToTop(root) {
+  const abs = join(root, DECL);
+  let decl;
+  try { decl = JSON.parse(readFileSync(abs, 'utf8')); } catch { return { ok: false, skipped: true }; }
+  if (!Array.isArray(decl.stages)) return { ok: false, skipped: true };
+  const touched = [];
+  const walk = (list, topAncestor) => {
+    for (let i = 0; i < list.length; i++) {
+      const n = list[i];
+      if (!n) continue;
+      const isChar = String(n.template || '') === 'character';
+      if (isChar && topAncestor) {
+        list.splice(i, 1);
+        i--;
+        const at = Math.max(0, decl.stages.indexOf(topAncestor) + 1);
+        decl.stages.splice(at, 0, n);
+        touched.push(String(n.title || n.key || '人物'));
+        continue;
+      }
+      if (Array.isArray(n.children)) walk(n.children, topAncestor || n);
+    }
+  };
+  walk(decl.stages, null);
+  if (!touched.length) return { ok: true, changed: false };
+  const bak = backup(root, abs);
+  renumber(decl.stages);
+  writeFileSync(abs, JSON.stringify(decl, null, 2) + '\n', 'utf8');
+  logChange(root, {
+    op: 'move', key: '', title: '', by: 'migrate',
+    why: '人物上移顶层（用户 2026-12-07：人物应该和场景/道具同级）',
+    detail: touched.join('、') + ' 已从父节点下提到顶层',
+  });
+  return { ok: true, changed: true, moved: touched, backup: bak };
 }
 
 /**
