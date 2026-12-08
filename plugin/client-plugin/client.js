@@ -1931,7 +1931,7 @@ button.ff-tpl-it:hover{background:var(--dsw-alias-bg-layer-2)}
   display:flex;flex-direction:column;gap:10px;max-width:1100px}
 .ff-panel > .ff-node{width:100%;box-sizing:border-box}
 /* 大板块的标题：写清楚，下面一道淡线，不画框 */
-.ff-panel > .ff-node > .ff-node-hd{border-bottom:1.5px solid rgba(255,255,255,.15);padding-bottom:6px}
+.ff-panel > .ff-node > .ff-node-hd{border-bottom:2px solid rgba(255,255,255,.2);padding-bottom:6px}
 .ff-panel > .ff-node > .ff-node-hd .ff-node-t{font-size:16px;font-weight:700}
 /* 全单元里节点不再有黑底色块（以前为了挡导线才加的，现在没有父子导线了） */
 .ff-unit .ff-node-hd,.ff-unit .ff-node-bd{background:transparent}
@@ -1940,7 +1940,7 @@ button.ff-tpl-it:hover{background:var(--dsw-alias-bg-layer-2)}
 /* 板块里的每一个模块 = 一个带框的卡片（人物/场景/道具/世界观…） */
 .ff-cells{display:flex;flex-direction:column;gap:12px;align-items:stretch}
 .ff-cell{flex:0 0 auto;width:400px;box-sizing:border-box;display:flex;flex-direction:column;gap:7px;
-  padding:10px 12px 12px;border:1.5px solid rgba(255,255,255,.15);border-radius:10px}
+  padding:10px 12px 12px;border:2.5px solid rgba(255,255,255,.22);border-radius:10px}
 .ff-cell.auto{width:auto;border:0;padding:0}
 .ff-cell > .ff-node{width:100%;box-sizing:border-box}
 .ff-cell > .ff-node > .ff-node-hd .ff-node-t{font-size:15px;font-weight:700}
