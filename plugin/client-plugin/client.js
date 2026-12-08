@@ -1848,7 +1848,8 @@ function cardProject(card) {
  * 现在父子关系用面板框表达，格子里再画白框就是一层套一层 ⇒ 面板内一律不画节点框；
  * 只有最外层单独存在的叶子卡（参考资料这类）留一道很淡的边。 */
 .ff-node:not(.media):not(.tbl):not(.edit){border:0}
-.ff-leaf > .ff-node:not(.media):not(.tbl):not(.edit){border:1px solid rgba(255,255,255,.10);border-radius:8px;padding:6px 8px}
+/* 大板块里的普通节点一律不画框；框只画在「板块里的每一个模块」上（.ff-cell） */
+.ff-leaf > .ff-node:not(.media):not(.tbl):not(.edit){border:0}
 /*
  * 工具按钮：贴着节点右边缘（margin 0），中间那点空隙用 **padding** 给 ——
  * padding 属于按钮容器，鼠标从节点滑向按钮的途中一直在 hover 区里，
@@ -1917,26 +1918,30 @@ button.ff-tpl-it:hover{background:var(--dsw-alias-bg-layer-2)}
 .ff-msg.ok{color:var(--dsw-alias-state-success-primary)}
 .ff-empty{padding:28px 16px;font-size:12.5px;line-height:1.9;color:var(--dsw-alias-label-secondary)}
 
-/* ── 画布 v2（2026-12-07 定，2026-12-08 改极简）──────────────────────
- * 顶层一行 = 先后；一个顶层节点 = 一个单元（没下级是卡，有下级是框）。
- * 只保留**单元外框**；格子、属性行、正文都不再套框/底色 —— 用留白和
- * 一条很淡的分隔线分组（用户：「大大小小的框，头框太多了，极简、清晰」）。
+/* ── 画布 v2（2026-12-07 定；2026-12-08 两次极简）──────────────────────
+ * 用户 2026-12-08：「横向的每个大板块不需要格子，把标题写清楚就行了；
+ * 每个板块里面竖着排的每一个模块（比如某一个具体人物的所有信息）才用框子框。」
+ * ⇒ 大板块 = **只有标题**（一道下划线），不套外框；
+ *   板块里的每一个模块（人物/场景/道具/世界观…）= 一个带框的卡片；
+ *   卡片内部是「左标签 / 右正文」的属性行，不再套任何框。
  */
-.ff-flow{display:flex;align-items:flex-start;gap:34px}
+.ff-flow{display:flex;align-items:flex-start;gap:44px}
 .ff-unit{position:relative;flex:0 0 auto;display:flex;flex-direction:column;max-width:100%}
-.ff-panel{border:1px solid rgba(255,255,255,.10);border-radius:12px;padding:12px 14px 14px;
+.ff-panel{border:0;border-radius:0;padding:0;background:transparent;
   display:flex;flex-direction:column;gap:10px;max-width:1100px}
 .ff-panel > .ff-node{width:100%;box-sizing:border-box}
+/* 大板块的标题：写清楚，下面一道淡线，不画框 */
+.ff-panel > .ff-node > .ff-node-hd{border-bottom:1px solid rgba(255,255,255,.12);padding-bottom:6px}
+.ff-panel > .ff-node > .ff-node-hd .ff-node-t{font-size:16px;font-weight:700}
 /* 全单元里节点不再有黑底色块（以前为了挡导线才加的，现在没有父子导线了） */
 .ff-unit .ff-node-hd,.ff-unit .ff-node-bd{background:transparent}
 .ff-unit .ff-node-ops{left:auto;right:0;top:0;padding-left:0}
 .ff-unit .ff-node-hd{padding-right:64px}
-/* 格子：不画框，用留白 + 淡分隔线区分每个主体 */
-.ff-cells{display:flex;flex-direction:column;gap:0;align-items:stretch}
+/* 板块里的每一个模块 = 一个带框的卡片（人物/场景/道具/世界观…） */
+.ff-cells{display:flex;flex-direction:column;gap:12px;align-items:stretch}
 .ff-cell{flex:0 0 auto;width:400px;box-sizing:border-box;display:flex;flex-direction:column;gap:7px;
-  padding:12px 0 14px;border-top:1px solid rgba(255,255,255,.07)}
-.ff-cell:first-child{border-top:0;padding-top:2px}
-.ff-cell.auto{width:auto;border-top:0;padding:4px 0 0}
+  padding:10px 12px 12px;border:1px solid rgba(255,255,255,.12);border-radius:10px}
+.ff-cell.auto{width:auto;border:0;padding:0}
 .ff-cell > .ff-node{width:100%;box-sizing:border-box}
 .ff-cell > .ff-node > .ff-node-hd .ff-node-t{font-size:15px;font-weight:700}
 /* 属性行：左标签 / 右正文，两列，不画框 */
