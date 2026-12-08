@@ -5738,7 +5738,7 @@ function openImageNodePicker(n, mode) {
 				 * 空白人名框只有一个虚线框，点它一下就应该是「填名字」，不是等双击。
 				 */
 				const nameEditable = !LOCKED && !n.pseudo
-					&& (String(n.template || "") === "character-one" || !String(n.title || "").trim());
+					&& (String(n.template || "") === "character-module" || !String(n.title || "").trim());
 				if (nameEditable) {
 					/* 整块都能点：数字、标题、空白处都算「填名字」 */
 					d.style.cursor = "text";
@@ -5994,9 +5994,9 @@ function openImageNodePicker(n, mode) {
 							ops.append(add);
 						}
 						/* 角色 → 人物卡（2026-11-29：库的单位是主体，不是单张图） */
-						if (String(n.template || "") === "character-one") {
+						if (String(n.template || "") === "character-module") {
 							const saveCardBtn = el("button", "ff-op", "卡");
-							saveCardBtn.title = "把这个角色（图 + 音色 + 身份/外貌/服装）存进全局角色库";
+							saveCardBtn.title = "把这个人（图 + 音色 + 文字块）存进全局角色库";
 							saveCardBtn.addEventListener("click", async (ev) => {
 								ev.stopPropagation();
 								try {
@@ -6849,7 +6849,7 @@ function openImageNodePicker(n, mode) {
 			async function addChildUnder(parent, tpl) {
 				closeLayer(".ff-tpl");
 				const done = structure({ type: "add", at: parent.key || "", template: tpl.id });
-				if (String(tpl.id) !== "character-one") return done;
+				if (String(tpl.id) !== "character-module") return done;
 				await Promise.resolve(done);
 				await new Promise((r) => setTimeout(r, 250));
 				const empty = [...document.querySelectorAll(".ff-node:not(.pseudo)")]

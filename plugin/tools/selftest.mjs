@@ -20,11 +20,11 @@ import {
 } from 'node:fs';
 
 /** 本机工作区根。自动发现就扫它的一级子目录。 */
-const WORKSPACE = '<工作区根>';
+const WORKSPACE = 'E:\\deepseek harness workspace1';
 /** 固定样本（解析器 fixture）。里面有 .film/project.json 与几份内容文件。 */
-const FIXTURE = '<工作区根>\\plugins\\dsh-filmflow\\tools\\fixture';
+const FIXTURE = 'E:\\deepseek harness workspace1\\plugins\\dsh-filmflow\\tools\\fixture';
 /** 已知的两部片（都在工作区根下、都带 .film/project.json）。 */
-const KNOWN = ['示例片', '新片'];
+const KNOWN = ['赛博故事', '新片'];
 
 let failed = 0;
 
@@ -102,23 +102,38 @@ function check(ok, label, detail) {
   };
   expect('script', [
     'character', 'worldview', 'cognition',
-    'scifi-setting', 'factions', 'power-system', 'comedy-beat',
-    'scene', 'props', 'script-series', 'outline', 'blank',
+    'scene', 'props', 'outline', 'blank',
   ]);
   expect('storyboard', ['media-image', 'blank']);
-  expect('video-gen', ['look', 'look-one', 'blank']);
-  expect('character', ['character-one']);
-  expect('character-one', ['identity', 'personality', 'appearance', 'costume', 'media-image', 'media-audio']);
-  expect('identity', []);
+  /* 2026-12-07：单套画风(look-one)只能建在「画风」容器里，生成视频下只剩画风容器 */
+  expect('video-gen', ['look', 'blank']);
+  expect('character', ['character-module']);
+  expect('character-module', ['media-image', 'media-audio']);
   /* 参考资料（2026-11-02）：只能在顶层，下面是叶子，父角色不合法就拒 */
   check(rules.checkPlacement('ref', 'root').ok, '参考资料可以挂在片名节点下');
   check(!rules.checkPlacement('ref', 'content').ok, '参考资料不能挂在内容节点下');
   check(rules.canAddUnder({ template: 'ref-file', title: '参考资料' }, templates).length === 0, '参考资料下面不能建任何节点');
   expect('facts', [
     'character', 'worldview', 'cognition',
-    'scifi-setting', 'factions', 'power-system', 'comedy-beat',
     'scene', 'props', 'blank',
   ]);
+
+  /*
+   * 容器专属（2026-12-07 用户）：「这种具体代表元素主体的节点，必须或者说只能
+   * 建立在容器节点下面」—— 顶层一个都不许出现，各自容器里必须有。
+   */
+  const rootMenu = rules.canAddUnder({ nodeRole: 'root' }, templates, { roleIndex });
+  for (const id of ['character-module', 'scene-one', 'prop-one', 'look-one', 'look-text']) {
+    check(!rootMenu.includes(id), '顶层 ＋ 不出现「' + id + '」', rootMenu.join(','));
+  }
+  for (const [parent, kid] of [
+    ['character', 'character-module'], ['scene', 'scene-one'], ['props', 'prop-one'],
+    ['look', 'look-one'], ['look-one', 'look-text'],
+  ]) {
+    const t = byId.get(parent);
+    const got = rules.canAddUnder({ template: parent, title: t && t.title }, templates, { roleIndex });
+    check(got.includes(kid), '「' + parent + '」的 ＋ 里有 ' + kid, got.join(','));
+  }
 }
 
 /** 假 res：把 writeHead / end 的内容收下来。 */
@@ -263,7 +278,7 @@ if (state) {
   check(state.projects.length === 2, '自动发现到 2 个项目', '实际 ' + state.projects.length + '：' + titles.join(' / '));
   check(
     KNOWN.every((k) => state.projects.some((p) => p.root.endsWith(k))),
-    '发现的是示例片 + 新片（没配 projects，纯靠扫盘）',
+    '发现的是赛博故事 + 新片（没配 projects，纯靠扫盘）',
     titles.join(' / '),
   );
   check(state.projects.every((p) => p.ok === true), '两个项目都 ok');
@@ -272,8 +287,8 @@ if (state) {
     state.projects.map((p) => [p.root.split('\\').pop(), p]),
   );
 
-  console.log('\n   —— 示例片 ——');
-  const sb = byRoot['示例片'];
+  console.log('\n   —— 赛博故事 ——');
+  const sb = byRoot['赛博故事'];
   if (sb) {
     for (const s of sb.stages) {
       const outs = s.outputs.map((o) => (o.count > 0 ? '✓' : '✗') + o.glob + '=' + o.count).join('  ');
@@ -287,7 +302,7 @@ if (state) {
     check(n['6'].checkTotal > 0, '⑥ 找到校验器', String(n['6'].checkTotal));
     check(typeof sb.stages[0].id === 'string' && sb.stages[0].id.length > 0, '每段有稳定 id（供画布引用）', sb.stages[0].id);
     check(sb.stages[0].children.length === 7, '① 有 7 个子层', String(sb.stages[0].children.length));
-  } else check(false, '示例片在结果里');
+  } else check(false, '赛博故事在结果里');
 
   console.log('\n   —— 新片（空白） ——');
   const xp = byRoot['新片'];
@@ -332,12 +347,12 @@ check(drBad.box.code === 200, '坏 JSON 也回 200（不炸）', String(drBad.bo
 console.log('\n7) 显式 projects 与自动发现合并 / 去重');
 const { byPath: bp7 } = boot({
   roots: [WORKSPACE],
-  projects: ['<工作区根>\\示例片', 'E:\\__不存在的目录__'],
+  projects: ['E:\\deepseek harness workspace1\\赛博故事', 'E:\\__不存在的目录__'],
 });
 const sr7 = fakeRes();
 await bp7['/filmflow/state'].handler(fakeReq('GET'), sr7);
 const s7 = JSON.parse(sr7.box.body);
-check(s7.projects.length === 3, '示例片去重后 + 不存在的目录 = 3', String(s7.projects.length));
+check(s7.projects.length === 3, '赛博故事去重后 + 不存在的目录 = 3', String(s7.projects.length));
 const bad = s7.projects.find((p) => p.root.includes('__不存在的目录__'));
 check(bad && bad.ok === false, '不存在的目录标为 ok:false');
 check(bad && /找不到工序声明/.test(bad.error || ''), '错误信息是「找不到工序声明」', bad && bad.error);
@@ -373,15 +388,15 @@ if (s10.projects.length === 1) {
   const st = Object.fromEntries(fx.stages.map((s) => [s.no, s]));
   const s11 = st['1'].children[0];
 
-  check(s11.contentTotal === 3, '1.1 共 3 个内容节点（某角色 + 出处 + David，含嵌套）', String(s11.contentTotal));
-  check(s11.content.length === 2, '1.1 顶层 2 个（某角色 / David）', String(s11.content.length));
+  check(s11.contentTotal === 3, '1.1 共 3 个内容节点（唐老板 + 出处 + David，含嵌套）', String(s11.contentTotal));
+  check(s11.content.length === 2, '1.1 顶层 2 个（唐老板 / David）', String(s11.content.length));
   const tang = s11.content[0];
-  check(tang.title === '某角色', '第一个节点标题', tang.title);
+  check(tang.title === '唐老板', '第一个节点标题', tang.title);
   check(tang.role === '店主，全案的中心人物', '「作用」从 blockquote 里取出来', JSON.stringify(tang.role));
-  check(tang.text.includes('某店主'), '「内容」是标题下的正文', tang.text.slice(0, 30));
+  check(tang.text.includes('拾忆堂老板'), '「内容」是标题下的正文', tang.text.slice(0, 30));
   check(!tang.text.includes('出处'), '「内容」不含子标题那一段', tang.text.slice(0, 60));
   check(!tang.text.includes('这份文件把剧中人物'), '「内容」不含文件标题那段', tang.text.slice(0, 60));
-  check(tang.children.length === 1, '某角色下面挂了 1 个子节点', String(tang.children.length));
+  check(tang.children.length === 1, '唐老板下面挂了 1 个子节点', String(tang.children.length));
   check(tang.children[0].title === '出处', '子节点标题', tang.children[0].title);
   check(tang.children[0].text.includes('1A-06'), '子节点有自己的内容', tang.children[0].text);
   check(tang.src === '设定/人物.md', '节点记着源文件（将来就地编辑要靠它）', tang.src);
@@ -418,7 +433,7 @@ if (s10.projects.length === 1) {
 }
 
 console.log('\n11) 写回：一次编辑落回源文件（在 fixture 的**临时副本**上做，不动原件）');
-const TMP = '<工作区根>\\plugins\\dsh-filmflow\\tools\\.tmp-edit';
+const TMP = 'E:\\deepseek harness workspace1\\plugins\\dsh-filmflow\\tools\\.tmp-edit';
 const TMPROOT = TMP + '\\演示片';
 rmSync(TMP, { recursive: true, force: true });
 cpSync(FIXTURE, TMP, { recursive: true });
@@ -447,7 +462,7 @@ async function state11() {
 
 const p11 = await state11();
 const tang = p11.stages[0].children[0].content[0];
-check(tang && tang.title === '某角色', '拿到「某角色」节点', tang && tang.title);
+check(tang && tang.title === '唐老板', '拿到「唐老板」节点', tang && tang.title);
 
 const r1 = await edit({
   root: TMPROOT,
@@ -465,7 +480,7 @@ check(!!r1.body.backup && fileExists(r1.body.backup), '改之前留了备份', S
 const after = readText(TMPROOT + '\\设定\\人物.md', 'utf8');
 check(after.includes('改过的内容。'), '文件里出现了新内容');
 check(after.includes('改过的作用'), '「作用」也写进去了');
-check(!after.includes('某店主，前'), '旧正文被替换掉了');
+check(!after.includes('拾忆堂老板，前'), '旧正文被替换掉了');
 check(after.includes('## David'), '同一文件里**别的节**没被破坏');
 check(after.includes('1A-06'), '**子节点「出处」没被抹掉**（这曾是会丢数据的 bug）');
 check(after.includes('### 出处'), '子节点的标题还在');
@@ -798,9 +813,9 @@ check(
 );
 check(!!n11.doc && n11.doc.kind === 'list', '解析出 list 结构', n11.doc && n11.doc.kind);
 check(n11.doc.items.length === 2, '两个人物 → 两条', String(n11.doc.items.length));
-check(n11.doc.items[0].title === '某角色', '条目标题取 `##`', n11.doc.items[0].title);
+check(n11.doc.items[0].title === '唐老板', '条目标题取 `##`', n11.doc.items[0].title);
 check(!!n11.doc.items[0].role, '条首 `> 作用：` 解析成 role', n11.doc.items[0].role);
-check(/某店主/.test(n11.doc.items[0].body), '剩下的正文归到 body');
+check(/拾忆堂老板/.test(n11.doc.items[0].body), '剩下的正文归到 body');
 check(/1A-06/.test(n11.doc.items[0].note), '`### 出处` 解析成 note');
 
 // ---- table ----
@@ -809,7 +824,7 @@ check(n4.shape.kind === 'table' && n4.doc && n4.doc.kind === 'table', '4 号段�
 check(n4.doc.groups.length === 2, '两个场次 → 两组', String(n4.doc.groups.length));
 check(n4.doc.groups[0].rows.length === 2, '第一组两行', String(n4.doc.groups[0].rows.length));
 check(
-  n4.doc.groups[0].rows[0].line === '某角色是吧？某店？',
+  n4.doc.groups[0].rows[0].line === '唐老板是吧？拾忆堂？',
   '单元格按表头取值',
   n4.doc.groups[0].rows[0].line,
 );
@@ -894,7 +909,7 @@ check(
   (md4.split('\n').find((l) => l.includes('编号')) || '').slice(0, 60),
 );
 const C = await flat14();
-check(C.byNo['4'].doc.groups[0].rows[0].line === '某角色是吧？某店？', '表格往返后内容一致');
+check(C.byNo['4'].doc.groups[0].rows[0].line === '唐老板是吧？拾忆堂？', '表格往返后内容一致');
 
 rmSync(TMP, { recursive: true, force: true });
 check(!fileExists(TMP), '临时副本已清理');
@@ -1110,7 +1125,7 @@ const up15 = (await T15.filmflow_node.execute({ project: '演示片', node: '3' 
 void up15;
 const w15b = await proposeApprove15(
   '7',
-  '# 人物\n\n## 某角色\n\n> 作用：改过的作用\n\n改过的正文。\n\n### 出处\n\n· 台词\n',
+  '# 人物\n\n## 唐老板\n\n> 作用：改过的作用\n\n改过的正文。\n\n### 出处\n\n· 台词\n',
   '测试：改上游触发过期',
 );
 check(
@@ -1204,7 +1219,7 @@ const userEdit = await post16('/filmflow/edit', {
       { key: 'body', label: '正文', type: 'text' },
       { key: 'note', label: '出处', type: 'text', heading: true },
     ],
-    items: [{ title: '某角色', role: '用户刚改过的作用', body: '用户刚改过的正文。', note: '' }],
+    items: [{ title: '唐老板', role: '用户刚改过的作用', body: '用户刚改过的正文。', note: '' }],
   },
 });
 check(userEdit.code === 200, '★ 用户在图上改了一个节点（走 /filmflow/edit，模拟界面）', JSON.stringify(userEdit.body).slice(0, 70));

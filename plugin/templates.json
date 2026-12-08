@@ -31,36 +31,15 @@
           "t": "character",
           "children": [
             {
-              "t": "character-one",
+              "t": "character-module",
               "children": [
                 {
-                  "t": "identity",
+                  "t": "media-image",
                   "children": []
                 },
                 {
-                  "t": "personality",
+                  "t": "media-audio",
                   "children": []
-                },
-                {
-                  "t": "appearance",
-                  "children": []
-                },
-                {
-                  "t": "costume",
-                  "children": [
-                    {
-                      "t": "costume-top",
-                      "children": []
-                    },
-                    {
-                      "t": "costume-bottom",
-                      "children": []
-                    },
-                    {
-                      "t": "costume-shoes",
-                      "children": []
-                    }
-                  ]
                 }
               ]
             }
@@ -76,10 +55,7 @@
         {
           "t": "video-gen",
           "deps": [
-            "外貌",
-            "上装",
-            "下装",
-            "鞋"
+            "人物"
           ],
           "children": []
         }
@@ -318,14 +294,6 @@
       ]
     },
     {
-      "id": "character-one",
-      "title": "单个角色",
-      "note": "建出来是一个**空白框**：标题填人名，别的内容挂它下游。",
-      "kind": "aggregate",
-      "doctrine": "【任务】这一格就一个东西：**人名**（写在节点标题上）。\n【读】无。\n【写】无 —— 本节点不产出文件、正文留空。\n【格式】标题 = 人名（直接写名字）；刚建出来时标题是空的，直接填。\n【规矩】身份/性格/外貌/服装 挂在这个节点**下游**，不要写进本节点正文。",
-      "noBody": true
-    },
-    {
       "id": "character-module",
       "title": "角色模块",
       "group": "story",
@@ -351,147 +319,6 @@
         "media-audio"
       ],
       "doctrine": "【任务】一个角色 = 一个模块：**一个 md 文件**里按 `## 文字块` 写这个人的全部文字（身份 / 外貌 / 服装 / 性格…想加哪一类就加一节），模块里固定挂两个媒体节点：图片（参考图 / 生成图）和音频（音色）。\n【读】剧本、人物名册、参考资料。\n【写】本节点的一个 md 文件：每个文字块一个 `## 标题` 小节。\n【格式】\n   ## 身份\n   几行「标签：内容」\n   ## 服装\n   按场合写整套\n【规矩】媒体节点是模块固定的，不要删；只有用户能点生成；文字块的标题就是这一类的名字，用户可以自己加/改。\n"
-    },
-    {
-      "id": "identity",
-      "title": "身份",
-      "group": "story",
-      "feed": "up",
-      "note": "身份（单人）",
-      "shape": {
-        "kind": "text"
-      },
-      "doctrine": "【任务】写这个人的身份、职业、立场。\n【读】单个角色节点、剧本。\n【写】本节点的 md。\n【格式】几行，每行 `标签：内容`：身份 / 职业 / 立场。\n【规矩】剧本没写的标〔推断〕或 TODO；只写这一个人。"
-    },
-    {
-      "id": "personality",
-      "title": "性格",
-      "group": "story",
-      "feed": "up",
-      "note": "性格（单人）",
-      "shape": {
-        "kind": "text"
-      },
-      "doctrine": "【任务】写这个人的性格关键词 + 可拍的行为习惯/口头禅。\n【读】单个角色节点、剧本。\n【写】本节点的 md。\n【格式】几行：`关键词：` `习惯：` `口头禅：`（没有就省略）。\n【规矩】关键词要能演出来，不写\"善良\"这种空词；只写这一个人。"
-    },
-    {
-      "id": "appearance",
-      "title": "外貌",
-      "group": "story",
-      "feed": "up",
-      "note": "外貌（单人）",
-      "shape": {
-        "kind": "text"
-      },
-      "doctrine": "【任务】把这个人的外形写成可生成的样子。\n【读】单个角色节点、剧本。\n【写】本节点的 md。\n【格式】几行：`年龄：` `体型：` `脸型：` `发型：` `特征：`（没有的省略）。\n【规矩】每个字段都要具体到能画出来；只写这一个人。"
-    },
-    {
-      "id": "costume",
-      "title": "服装",
-      "group": "story",
-      "feed": "up",
-      "note": "容器节点：按场合列服装；细化到上衣/下装/鞋时用子节点。",
-      "shape": {
-        "kind": "list",
-        "item": "场合",
-        "fields": [
-          {
-            "key": "scene",
-            "label": "场合"
-          },
-          {
-            "key": "top",
-            "label": "上衣"
-          },
-          {
-            "key": "bottom",
-            "label": "下装"
-          },
-          {
-            "key": "shoes",
-            "label": "鞋"
-          },
-          {
-            "key": "acc",
-            "label": "配饰"
-          }
-        ]
-      },
-      "doctrine": "【任务】按场合写**这一个人**的整套服装。\n【读】单个角色节点、剧本。\n【写】本节点的 md。\n【格式】一条一个场合：`## 便利店夜班` + `> 场合：…` `> 上衣：…` `> 下装：…` `> 鞋：…` `> 配饰：…`\n【规矩】同一人多场合就多条；单品细节建下游 上装/下装/鞋 节点。"
-    },
-    {
-      "id": "costume-top",
-      "title": "上装",
-      "group": "story",
-      "feed": "up",
-      "shape": {
-        "kind": "list",
-        "item": "单品",
-        "fields": [
-          {
-            "key": "style",
-            "label": "款式"
-          },
-          {
-            "key": "color",
-            "label": "颜色"
-          },
-          {
-            "key": "material",
-            "label": "材质"
-          }
-        ]
-      },
-      "note": "上衣单品：款式/颜色/材质。",
-      "doctrine": "【任务】列**这一个人**的上装单品。\n【读】服装节点、剧本。\n【写】本节点的 md。\n【格式】一条一个单品：`## 深蓝夹克` + `> 款式：…` `> 颜色：…` `> 材质：…`\n【规矩】颜色用具体色名，材质影响光泽必须写。"
-    },
-    {
-      "id": "costume-bottom",
-      "title": "下装",
-      "group": "story",
-      "feed": "up",
-      "shape": {
-        "kind": "list",
-        "item": "单品",
-        "fields": [
-          {
-            "key": "style",
-            "label": "款式"
-          },
-          {
-            "key": "color",
-            "label": "颜色"
-          },
-          {
-            "key": "material",
-            "label": "材质"
-          }
-        ]
-      },
-      "note": "下装单品。",
-      "doctrine": "【任务】列**这一个人**的下装单品。\n【读】服装节点、剧本。\n【写】本节点的 md。\n【格式】一条一个单品：`## 深蓝夹克` + `> 款式：…` `> 颜色：…` `> 材质：…`\n【规矩】颜色用具体色名，材质影响光泽必须写。"
-    },
-    {
-      "id": "costume-shoes",
-      "title": "鞋",
-      "group": "story",
-      "feed": "up",
-      "shape": {
-        "kind": "list",
-        "item": "单品",
-        "fields": [
-          {
-            "key": "style",
-            "label": "款式"
-          },
-          {
-            "key": "color",
-            "label": "颜色"
-          }
-        ]
-      },
-      "note": "鞋单品。",
-      "doctrine": "【任务】列**这一个人**的鞋。\n【读】服装节点、剧本。\n【写】本节点的 md。\n【格式】一条一个单品：`## 短靴` + `> 款式：…` `> 颜色：…`\n【规矩】只写看得见的特征。"
     },
     {
       "id": "worldview",
@@ -870,7 +697,6 @@
       "kind": "media",
       "mediaType": "image",
       "usableUnder": [
-        "character-one",
         "scene-one",
         "prop-one",
         "look-one",
@@ -895,7 +721,6 @@
       "note": "音频节点（2026-12-02 起和图片节点同一个格式）：**上传音频**（成品）、**生成音频**（Seed Audio 1.5，走火山方舟）、**参考音频**（生成时当音色参考，随请求发给模型）。挂在角色下面时，这个角色的对白单元会自动把它当 `@音频N` 音色参考。",
       "doctrine": "【任务】按音频提示词出配音/音效，或放一段现成的音频。\n【读】本节点的提示词 + 参考音频（有的话）。\n【写】素材库（音频挂在本节点）。\n【格式】一个任务一个媒体节点；提示词里写清台词原文与说话方式（音色/语速/情绪）。\n【规矩】只有用户能点生成；参考音频只收 mp3/wav（方舟限制）；失败把厂商原文报出来。",
       "usableUnder": [
-        "character-one",
         "scene-one",
         "prop-one",
         "look-one",

@@ -144,7 +144,6 @@ export const HIDDEN_MENU_ROLES = new Set(['gen-video', 'gen-image', 'gen-audio']
  * 菜单（canAddUnder / rootCanAddTemplates）、落盘校验（placementIssue）读同一份。
  */
 export const CONTAINER_ONLY = {
-  'character-one': 'character',
   /* 角色模块（2026-12-08）：一个角色 = 一个模块节点，只能挂在「人物」容器下 */
   'character-module': 'character',
   'scene-one': 'scene',
@@ -159,7 +158,6 @@ export const CONTAINER_ONLY = {
  * 旧片节点没落 `template` 字段时靠这层兜底，改名不丢识别。
  */
 export const LEGACY_TITLES = {
-  '人物·单人': 'character-one',
   '场景·单个': 'scene-one',
   '道具·单个': 'prop-one',
   '画风·单个': 'look-one',
@@ -301,7 +299,7 @@ export function ruleWarnings() {
   for (const [id, info] of Object.entries(TEMPLATE_IDENTITY)) {
     for (const m of info.masters || []) {
       if (!TEMPLATE_IDENTITY[m]) out.push('主从层表：' + id + ' 的主节点 ' + m + ' 不在表里');
-      /* 主节点不一定是聚合节点：`服装` 自己是人物·单人的描述节点，同时又是上装/下装/鞋的主节点 */
+      /* 主节点不一定是聚合节点：旧结构里 `服装` 自己既是描述节点、又是上装/下装/鞋的主节点（已删除） */
       else if (Array.isArray(TEMPLATE_IDENTITY[m].children) && !TEMPLATE_IDENTITY[m].children.includes(id)) {
         out.push('主从层表：' + id + ' 说挂在 ' + m + ' 下，但 ' + m + ' 的下位里没有它');
       }
@@ -444,54 +442,28 @@ export function inferRole(raw, opts = {}) {
 
 /* ── 主从层（R52 / R54）：聚合节点与它的描述节点，不能倒挂 ────────────────
  *
- * 用户 2026-10-29（R52）：「把身份当父节点、人物挂它下面」这种倒挂不该允许。
- * 用户 2026-10-29（R54，第二次）：「人物名节点还是在性格/外貌的下游？这是不对的，
- *   属性/其他人物信息应该在人物名字的下游」⇒ 层级从两跳变三跳：
- *
- *   人物（名册/容器） ← 人物·单人（唐老板） ← 身份/性格/外貌/服装 ← 上装/下装/鞋
- *
- * 为什么中间要多一跳：属性天然是"某个人的"属性。两跳时身份和唐老板是兄弟
- * （都挂在人物下），画布上并排列着，看起来属性挂在名册上而不是挂在某个人身上。
+ * 2026-12-08 起人物只剩一种结构：
+ *   人物（名册/容器） ← 角色模块（唐老板） ← 图片 / 音色（固定媒体子节点）
+ * 身份/性格/外貌/服装/上装/下装/鞋这些旧属性模板和节点已经全部删除，
+ * 文字都写在模块自己的 `工艺/人物/<名字>/角色.md`（`## 文字块`）里。
  *
  * 只卡这几条窄关系，不把所有内容节点锁死：
  *   · 描述节点（身份…、上装…）**只能**挂在它的主节点下（或顶层，便于先建后挪）
- *   · 聚合节点（人物、人物·单人、服装）位置不变（顶层/content/提示词都能挂）
+ *   · 聚合节点（人物、角色模块）位置不变（顶层/content/提示词都能挂）
  *   · 两边都在场时才校验：挂在别处报错写明"只能放在…"
- *
- * `masters` 是数组：旧片（两跳时代）在"两跳时代"把 身份/服装 直接挂在人物下，
- * 已落盘的结构不追溯；但**新建**时按新规则只认 人物·单人（见 R54 迁移）。
  *
  * R56（2026-10-30，用户：「一个节点下面不能随便建任意节点是吧」）补上反方向：
  * `children` 声明"这个节点下面只收谁"，父节点不能来者不拒。
- * 只有 masters 时，"先在最外层建一个身份、再把人物挂上去"能绕过倒挂检查；
- * 有了 children，`人物` 在 `身份` 下面也建不出来，`视频提示词` 也塞不进 `人物·单人`。
+ * 有了 children，`人物` 在别的地方建不出来，`视频提示词` 也塞不进角色模块。
  */
 const TEMPLATE_IDENTITY = {
-  identity: { kind: 'attr', masters: ['character-one'], children: [], label: '单个角色' },
-  personality: { kind: 'attr', masters: ['character-one'], children: [], label: '单个角色' },
-  appearance: { kind: 'attr', masters: ['character-one'], children: [], label: '单个角色' },
-  costume: {
-    kind: 'attr',
-    masters: ['character-one'],
-    children: ['costume-top', 'costume-bottom', 'costume-shoes'],
-    label: '单个角色',
-  },
-  'costume-top': { kind: 'attr', masters: ['costume'], children: [], label: '服装' },
-  'costume-bottom': { kind: 'attr', masters: ['costume'], children: [], label: '服装' },
-  'costume-shoes': { kind: 'attr', masters: ['costume'], children: [], label: '服装' },
-
-  character: { kind: 'aggregate', children: ['character-one', 'character-module'] },
-  'character-one': {
-    kind: 'aggregate',
-    masters: ['character'],
-    children: ['identity', 'personality', 'appearance', 'costume'],
-    label: '人物',
-  },
+  character: { kind: 'aggregate', children: ['character-module'] },
   /* 角色模块：文字块是一个 md 里的 ## 小节，固定挂图片/音频两个媒体子节点 */
   'character-module': {
     kind: 'aggregate',
     masters: ['character'],
-    children: ['media-image', 'media-audio'],
+    /* 图片/音频是 usableUnder 显式点名的固定子节点，不占主从层（身份层只认人） */
+    children: [],
     label: '人物',
   },
 };
@@ -511,9 +483,7 @@ export function identityOfTemplate(tpl) {
 
 /** 从标题兜底认身份（旧节点没有 template 字段时用）。 */
 const IDENTITY_BY_TITLE = {
-  身份: 'identity', 性格: 'personality', 外貌: 'appearance', 服装: 'costume',
-  上装: 'costume-top', 下装: 'costume-bottom', 鞋: 'costume-shoes',
-  人物: 'character', 单个角色: 'character-one', '人物·单人': 'character-one',
+  人物: 'character',
   角色模块: 'character-module',
 };
 
@@ -622,18 +592,14 @@ export const TEMPLATE_CHILDREN = {
     'worldview', 'cognition',
     'blank',
   ],
-  character: ['character-one', 'character-module'],
+  character: ['character-module'],
   /* 2026-11-05：场景/道具改成"主体容器"（一个场景/道具一个节点，标题=名字） */
   scene: ['scene-one'],
   props: ['prop-one'],
   look: ['look-one'],
   /* 2026-12-02 用户：画风节点是容器 → 画风一 → [口径, 参考图] 两格平行 */
   'look-one': ['look-text', 'media-image'],
-  'character-one': ['identity', 'personality', 'appearance', 'costume'],
-  /* 角色模块（2026-12-08）：固定挂图片（参考图/生成图）和音频（音色）两个媒体子节点；
-   * 文字块不是节点 —— 它们是一个 md 文件里的 ## 小节，用户可以自己加/改。 */
   'character-module': ['media-image', 'media-audio'],
-  costume: ['costume-top', 'costume-bottom', 'costume-shoes'],
   worldview: ['blank'],
   /*
    * 2026-12-07 用户：「人物应该跟场景、道具同级」。
@@ -778,7 +744,7 @@ export function canAddUnder(parentRaw, templates, opts = {}) {
      * 地方（包括空白节点这种没有身份的父）同样必须被拦住，否则菜单会列出来、落盘被拒。
      *
      * 例外（2026-11-05 D39）：子模板自己用 `usableUnder` **显式点名**要挂在这个父模板下时，
-     * 跳过身份层 —— 否则「图片节点」永远挂不到「人物·单人」下面（它没有身份，认不出）。
+     * 跳过身份层 —— 否则「图片节点」永远挂不到「角色模块」下面（它没有身份，认不出）。
      */
     const declaredUnder = Array.isArray(tpl.usableUnder) ? tpl.usableUnder.map(String) : [];
     if (parentKey && declaredUnder.includes(String(parentKey))) return true;
@@ -811,7 +777,12 @@ export function childrenWarnings(templates) {
       if (!checkPlacement(roleOfTemplate(child), parentRole).ok) {
         out.push('下位表：' + parentId + '（' + parentRole + '）列了 ' + kid + '（' + roleOfTemplate(child) + '），角色上不合法');
       }
-      if (parentIdentity) {
+      /*
+       * 子模板用 usableUnder 显式点名父模板时，跳过身份层（和 canAddUnder 同一口径）：
+       * 图片/音频这类没有身份，但角色模块的固定子节点就是它们。
+       */
+      const declaredUnder = Array.isArray(child.usableUnder) ? child.usableUnder.map(String) : [];
+      if (parentIdentity && !declaredUnder.includes(String(parentId))) {
         const selfId = identityOfTemplate({ id: kid }) || identityOfTitle(child.title);
         if (!checkIdentityPlacement(selfId, parentIdentity, true).ok) {
           out.push('下位表：' + parentId + ' 列了 ' + kid + '，身份上不合法');

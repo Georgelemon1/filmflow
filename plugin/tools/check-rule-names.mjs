@@ -25,7 +25,7 @@
  */
 import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
 import { dirname, join, basename, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const PLUGIN = resolve(HERE, '..');
@@ -79,16 +79,25 @@ const GENERIC = new Set([
 try {
   const tpl = JSON.parse(readFileSync(join(PLUGIN, 'templates.json'), 'utf8'));
   for (const t of tpl.templates || []) {
-    if (t && t.title) STOP.add(String(t.title).trim()); // 人物·单人 / 场景·单个 / …
+    if (t && t.title) STOP.add(String(t.title).trim()); // 单个角色 / 单个场景 / …
     if (t && t.id) STOP.add(String(t.id).trim());
   }
 } catch { /* 没有模板就跳过这条豁免 */ }
+/*
+ * 2026-12-07 改名（单个角色 / 单个场景 / 单个道具 / 单套画风）：
+ * 旧标题仍写在 node-rules 的 LEGACY_TITLES 里给老片兜底 —— 那是结构名，不是谁的私有素材，
+ * 从同一份表里取出来豁免，免得检查器把它当成"别人的素材名"报警。
+ */
+try {
+  const { LEGACY_TITLES } = await import(pathToFileURL(join(PLUGIN, 'host', 'node-rules.js')).href);
+  for (const t of Object.keys(LEGACY_TITLES || {})) STOP.add(t);
+} catch { /* 读不到就不豁免 */ }
 
 /**
  * 素材名清单：从每部片的 refs.json（元素库）＋ project.json 里的主体节点标题现取。
  * 只查「只属于一两只手片子」的名字 —— 在 3 部以上都出现的，是行业通用词。
  */
-const SUBJ = /^(character-one|scene-one|prop-one|look-one)$/;
+const SUBJ = /^(character-module|scene-one|prop-one|look-one)$/;
 const assetOwners = new Map();
 const ownNames = new Map();
 const ownBlobs = new Map();

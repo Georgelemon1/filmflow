@@ -886,9 +886,11 @@ function migrateAllProjects(roots, explicit) {
       const r0 = migrateProjectStructure(root);
       let flow = null;
       let char = null;
+      let mod = null;
       try { char = migrateCharacterToTop(root); } catch (e2) { trace('[人物上移] ' + root + ' 失败：' + String((e2 && e2.message) || e2)); }
+      try { mod = migrateCharacterModule(root); } catch (e2) { trace('[角色模块] ' + root + ' 失败：' + String((e2 && e2.message) || e2)); }
       try { flow = migrateFlowOrder(root); } catch (e2) { trace('[流程重排] ' + root + ' 失败：' + String((e2 && e2.message) || e2)); }
-      out.push({ ...r0, flow, char });
+      out.push({ ...r0, flow, char, mod });
     } catch (e) {
       trace('[迁移] ' + root + ' 失败：' + String((e && e.message) || e));
       out.push({ ok: false, root, error: String((e && e.message) || e) });
@@ -967,6 +969,148 @@ function migrateCharacterToTop(root) {
     detail: touched.join('、') + ' 已从父节点下提到顶层',
   });
   return { ok: true, changed: true, moved: touched, backup: bak };
+}
+
+/**
+ * 旧人物结构 → 角色模块（2026-12-08 用户：「过时的机制和代码就全去掉」）。
+ *
+ * 旧结构：`character-one`（标题=人名）下面挂 identity / personality / appearance / costume
+ * （服装再挂上装/下装/鞋），各一个 md。
+ * 新结构：`character-module` —— 一个 `工艺/人物/<名字>/角色.md`（## 文字块）+ 原有媒体子节点。
+ * 幂等：没有 character-one 的片子一个字节都不写。
+ */
+const LEGACY_PERSON_ATTRS = ['identity', 'personality', 'appearance', 'costume'];
+
+/** 旧属性文件 → 模块里的文字块正文：去掉最前面的 `# 标题`，其余原样保留。
+ *  文件里如果还有别的 `#` 标题，一律降成加粗行 —— 否则它们会打断模块的 `## 文字块` 结构。 */
+function moduleSectionBody(text) {
+  const lines = String(text || '').replace(/\r\n/g, '\n').split('\n');
+  let i = 0;
+  while (i < lines.length && !lines[i].trim()) i++;
+  if (i < lines.length && /^#\s+\S/.test(lines[i])) i++;
+  return lines.slice(i).map((l) => {
+    const m = l.match(/^#{1,6}\s+(.*)$/);
+    return m ? '**' + m[1].trim() + '**' : l;
+  }).join('\n').trim();
+}
+
+/** 目录名安全化；空串交给调用方兜底。 */
+function safeModuleName(s) {
+  return String(s || '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '-').replace(/\s+/g, ' ').trim().slice(0, 60);
+}
+
+export function migrateCharacterModule(root) {
+  const abs = join(root, DECL);
+  let decl;
+  try { decl = JSON.parse(readFileSync(abs, 'utf8')); } catch { return { ok: false, skipped: true }; }
+  if (!Array.isArray(decl.stages)) return { ok: false, skipped: true };
+  const shape = {
+    kind: 'list',
+    item: '文字块',
+    fields: [
+      { key: 'title', label: '文字块', type: 'line' },
+      { key: 'body', label: '内容', type: 'text' },
+    ],
+  };
+  const usedNames = new Set();
+  const remap = new Map();
+  const done = [];
+  const readRel = (rel) => {
+    const r = String(rel || '').replace(/\\/g, '/');
+    if (!r) return '';
+    try { return moduleSectionBody(readFileSync(join(root, ...r.split('/')), 'utf8')); } catch { return ''; }
+  };
+  const pickName = (n) => {
+    const title = safeModuleName(n.title);
+    /* 「人物·单人」是旧模板名，不是人名 ⇒ 用 key */
+    const base = (!title || title === '人物·单人') ? (safeModuleName(n.key) || '角色') : title;
+    let name = base;
+    for (let i = 2; usedNames.has(name.toLowerCase()); i++) name = base + '-' + i;
+    usedNames.add(name.toLowerCase());
+    return name;
+  };
+  const walk = (list) => {
+    for (const n of list || []) {
+      if (!n) continue;
+      if (String(n.template || '') !== 'character-one') { walk(n.children); continue; }
+      const kids = Array.isArray(n.children) ? n.children : [];
+      const attrs = kids
+        .filter((c) => c && LEGACY_PERSON_ATTRS.includes(String(c.template || '')))
+        .sort((a, b) => LEGACY_PERSON_ATTRS.indexOf(String(a.template)) - LEGACY_PERSON_ATTRS.indexOf(String(b.template)));
+      const extraKeep = [];
+      const sections = [];
+      const addSec = (title, body) => {
+        const b = String(body || '').trim();
+        if (b) sections.push({ title: String(title || '').trim() || '文字块', body: b });
+      };
+      /* 人物自己的 md（一句话小传）→ 第一个文字块 */
+      for (const m of [].concat(n.md || [])) addSec('小传', readRel(m));
+      for (const a of attrs) {
+        remap.set(String(a.key), String(n.key));
+        let body = [].concat(a.md || []).map(readRel).filter(Boolean).join('\n\n');
+        for (const c of a.children || []) {
+          if (!c) continue;
+          remap.set(String(c.key), String(n.key));
+          const tpl = String(c.template || '');
+          if (tpl.startsWith('costume-')) {
+            const b = [].concat(c.md || []).map(readRel).filter(Boolean).join('\n\n');
+            if (b) body += (body ? '\n\n' : '') + '**' + (String(c.title || tpl).trim()) + '**\n' + b;
+          } else if (!LEGACY_PERSON_ATTRS.includes(tpl)) {
+            /* 属性节点下面如果还挂了别的东西（媒体等），提到模块下面，别丢 */
+            extraKeep.push(c);
+          }
+        }
+        addSec(a.title, body);
+      }
+      if (!sections.length) sections.push({ title: '身份', body: '' });
+      const name = pickName(n);
+      const rel = '工艺/人物/' + name + '/角色.md';
+      const target = join(root, ...rel.split('/'));
+      try {
+        if (existsSync(target)) backup(root, target);
+        mkdirSync(dirname(target), { recursive: true });
+        const heading = '# ' + (String(n.title || '').trim() || String(n.key || '') || name);
+        const body = heading + '\n\n' + sections.map((s) => '## ' + s.title + '\n\n' + (s.body ? s.body + '\n' : '')).join('\n');
+        writeFileSync(target, body.replace(/\n{3,}/g, '\n\n').replace(/\s+$/, '') + '\n', 'utf8');
+      } catch (e) {
+        trace('[角色模块] 写文件失败 ' + root + ' ' + rel + '：' + String((e && e.message) || e));
+        continue;
+      }
+      n.template = 'character-module';
+      n.md = [rel];
+      n.shape = JSON.parse(JSON.stringify(shape));
+      delete n.kind;
+      n.children = kids.filter((c) => c && !attrs.includes(c)).concat(extraKeep);
+      done.push({ key: String(n.key), title: String(n.title || ''), rel });
+      walk(n.children);
+    }
+  };
+  walk(decl.stages);
+  if (!done.length) return { ok: true, changed: false };
+  /* 依赖改指：原来读「身份/外貌/服装」的，改成读这个人（模块） */
+  const remapDeps = (list) => {
+    for (const n of list || []) {
+      if (Array.isArray(n.dependsOn)) {
+        const next = [];
+        for (const k of n.dependsOn) {
+          const mapped = remap.get(String(k)) || String(k);
+          if (!next.includes(mapped)) next.push(mapped);
+        }
+        n.dependsOn = next;
+      }
+      remapDeps(n.children);
+    }
+  };
+  remapDeps(decl.stages);
+  const bak = backup(root, abs);
+  renumber(decl.stages);
+  writeFileSync(abs, JSON.stringify(decl, null, 2) + '\n', 'utf8');
+  logChange(root, {
+    op: 'migrate', key: '', title: '', by: 'migrate',
+    why: '旧人物结构收成角色模块（用户 2026-12-08：过时的机制和代码全去掉）',
+    detail: done.map((d) => d.key + ' → ' + d.rel).join(' ; '),
+  });
+  return { ok: true, changed: true, people: done, backup: bak };
 }
 
 /**
@@ -3612,14 +3756,14 @@ function structureOp(root, op) {
      * 点人物节点的加号，下游自动新建一个看起来完全空白的节点，里面只填人物名字」）。
      * 空白标题 = 空白框，画布会立刻进入改名状态让人填名字。
      */
-    const fallbackTitle = String(tplId) === 'character-one' ? '' : (tpl?.title || '新节点');
+    const fallbackTitle = String(tplId) === 'character-module' ? '' : (tpl?.title || '新节点');
     const baseTitle = String(op.title || fallbackTitle).trim();
     // key 唯一：`角色` → `角色`，重名就 `角色-2`
     /*
      * key（内部标识）：标题空着的人名节点用 p / p-2 / p-3 …；其余照旧按标题派生。
      * keyFromTitle('') 会回一个 'node'，所以这里必须先判空。
      */
-    const emptyName = !String(baseTitle).trim() && String(tplId) === 'character-one';
+    const emptyName = !String(baseTitle).trim() && String(tplId) === 'character-module';
     const slug = emptyName ? 'p' : (keyFromTitle(baseTitle) || tplId);
     let key = slug;
     for (let i = 2; keySet.has(key); i++) key = slug + '-' + i;
@@ -3885,12 +4029,17 @@ function structureOp(root, op) {
     }
     const autoMade = [];
     for (const kid of autoKids) {
-      const kidTitle = String(tplOf(kid)?.title || '');
+      let kidTitle = String(tplOf(kid)?.title || '');
       /*
        * 角色模块（2026-12-08）：图片/音频是**每个模块自己的**固定子节点，
        * 不能按"全片已有一个图片节点"跳过 —— 每个角色都要有自己那张参考图。
+       * 标题按人名取（「唐老板·参考图」「唐老板 音色」），没有名字时回退成「参考图/音色」。
        */
       const perParentKid = kid === 'media-image' || kid === 'media-audio';
+      if (perParentKid && String(tplId) === 'character-module') {
+        const nm = String(baseTitle || '').trim();
+        kidTitle = kid === 'media-image' ? (nm ? nm + '·参考图' : '参考图') : (nm ? nm + ' 音色' : '音色');
+      }
       if (!perParentKid && existing.has(kid + '|' + kidTitle)) {
         trace('[结构] 下挂节点已存在，跳过：' + kidTitle);
         continue;
@@ -3900,6 +4049,7 @@ function structureOp(root, op) {
           type: 'add',
           at: key,
           template: kid,
+          ...(perParentKid && String(tplId) === 'character-module' ? { title: kidTitle } : {}),
           by: op.by || 'user',
           why: '随「' + baseTitle + '」自动下挂',
         });
@@ -4042,7 +4192,7 @@ function structureOp(root, op) {
      */
     try {
       const tplId = String(templateIdOf(loc.node, readTemplates()) || '');
-      if (/^(look-one|character-one|scene-one|prop-one)$/.test(tplId)) {
+      if (/^(look-one|character-module|scene-one|prop-one)$/.test(tplId)) {
         const rfs = readRefs(root);
         const el = (rfs.elements || []).find(
           (x) => String(x.base || '') === key || String(x.nodeId || '') === key || refNameKey(x.name || '') === refNameKey(before),
@@ -4885,7 +5035,7 @@ function buildStage(root, raw, path, dp, parentGroup, parentRole) {
      */
     nodeRole,
     /**
-     * 主从层身份（R52 / R54 / R56）：`character` / `character-one` / `identity` / `costume-top`…
+     * 主从层身份（R52 / R54 / R56）：`character` / `character-module` …
      * 画布靠它把「＋」菜单收窄到"这个节点名下真正能建的下位"，
      * 不至于出现"菜单里点得到、落盘被拒"。
      */
@@ -8348,7 +8498,7 @@ function ensureImageNodes(root) {
   const refs = cachedRefs(root);
   const idx = nodeIndexOf(root);
   const CONTAINER = { person: { tpl: 'character', title: '人物' }, scene: { tpl: 'scene', title: '场景' }, prop: { tpl: 'props', title: '道具' }, look: { tpl: 'look', title: '画风' } };
-  const ONE = { person: 'character-one', scene: 'scene-one', prop: 'prop-one', look: 'look-one' };
+  const ONE = { person: 'character-module', scene: 'scene-one', prop: 'prop-one', look: 'look-one' };
   const findKey = (map, title) => {
     for (const [k, v] of map) if (String(v.title || '').trim() === title) return k;
     return '';
@@ -8375,21 +8525,41 @@ function ensureImageNodes(root) {
       } catch { /* 建不出来就跳过这个元素 */ }
     }
     if (!subj) continue;
-    /* ② 没有图片节点 → 建；把表格里已有的绑定图搬进去 */
-    if (!imageNodeKeysOf(idx, subj).length) {
+    /*
+     * ② 没有图片节点 → 建；把表格里已有的绑定图搬进去。
+     * 角色模块（2026-12-08）：structureOp 建它时 autoChildren 已经补了图片/音频，
+     * 所以先按**新索引**找一眼，别重复建（一个主体只能有一个图片节点）。
+     */
+    const imgs = ((refs.binding || {})[String(el.id)] || {}).images || [];
+    let imgKey = imageNodeKeysOf(idx, subj)[0] || '';
+    if (!imgKey && kind === 'person') {
+      try {
+        const fresh = nodeIndexOf(root);
+        imgKey = imageNodeKeysOf(fresh, subj)[0] || '';
+        if (imgKey) {
+          const v = fresh.get(String(imgKey));
+          idx.set(String(imgKey), { key: String(imgKey), title: String((v && v.title) || ''), kind: 'media', template: 'media-image', parentKey: subj });
+        }
+      } catch { /* 忽略 */ }
+    }
+    if (!imgKey) {
       try {
         const ch3 = structureOp(root, { type: 'add', template: 'media-image', at: subj, title: String(el.name || '') + ' 参考图' });
         const k3 = ch3 && (ch3.key || '');
         if (!k3) continue;
-        const imgs = ((refs.binding || {})[String(el.id)] || {}).images || [];
+        imgKey = String(k3);
+        idx.set(imgKey, { key: imgKey, title: String(el.name || '') + ' 参考图', kind: 'media', template: 'media-image', parentKey: subj });
+        made += 1;
+      } catch { /* 已有/规则拒绝 → 跳过 */ }
+    }
+    if (imgKey && imgs.length) {
+      try {
         const all = cachedMediaNodes(root);
-        all[String(k3)] = {
+        all[String(imgKey)] = {
           images: imgs.map((src, i) => ({ id: 'i' + (i + 1), src: String(src), by: 'legacy', at: new Date().toISOString() })),
         };
         writeMediaNodes(root, all); clearProjectCache();
-        idx.set(String(k3), { key: String(k3), title: String(el.name || '') + ' 参考图', kind: 'media', template: 'media-image', parentKey: subj });
-        made += 1;
-      } catch { /* 已有/规则拒绝 → 跳过 */ }
+      } catch { /* 忽略 */ }
     }
   }
   if (made) {
@@ -15349,6 +15519,20 @@ function migrateProjectOnce(root) {
                   if (!hit || !hit.src) return '';
                   try { return String(readFileSync(join(root, ...String(hit.src).replace(/\\/g, '/').split('/')), 'utf8')).replace(/^#\s*[^\n]*\n+/, '').trim(); } catch { return ''; }
                 };
+                /*
+                 * 角色模块（2026-12-08）：身份/外貌/服装/性格 是同一个 md 里的 `## 小节`。
+                 * buildProject 已把它们放进 subject.content（每条 text 的第一行是小节标题）。
+                 */
+                const sectionOf = (re) => {
+                  const hit = (subject.content || []).find((x) => re.test(String(x.title || '')));
+                  if (!hit) return '';
+                  const lines = String(hit.text || '').split(/\r?\n/);
+                  let i = 0;
+                  while (i < lines.length && !lines[i].trim()) i++;
+                  if (i < lines.length) i++;
+                  return lines.slice(i).join('\n').trim();
+                };
+                const fieldValue = (re) => sectionOf(re) || fieldOf(re);
                 /* 图片/音频：这个角色下面的媒体节点（buildProject 已经把 media.latest 补上） */
                 const files = [];
                 const walkSub = (x) => {
@@ -15383,10 +15567,10 @@ function migrateProjectOnce(root) {
                   id: String(body.id || ''),
                   name: String(body.name || subject.title || '未命名'),
                   aliases: String(body.aliases || ''),
-                  identity: fieldOf(/^身份$/),
-                  appearance: fieldOf(/^外貌$/),
-                  costume: fieldOf(/^服装$/),
-                  personality: fieldOf(/^性格$/),
+                  identity: fieldValue(/^身份$/),
+                  appearance: fieldValue(/^外貌$/),
+                  costume: fieldValue(/^服装$/),
+                  personality: fieldValue(/^性格$/),
                   from: { project: String(root).split(/[\\/]/).pop(), node: String(subject.title || '') },
                 });
                 const added = addToCard(saved.card.id, files);
@@ -15788,7 +15972,7 @@ function migrateProjectOnce(root) {
               try {
                 const opType = String(body?.op?.type || '');
                 const template = String(body?.op?.template || '');
-                const emptyPersonNode = opType === 'add' && template === 'character-one';
+                const emptyPersonNode = opType === 'add' && template === 'character-module';
                 const rewired = Array.isArray(r?.removedDependents) ? r.removedDependents.length : 0;
                 const meaningful = r && r.ok !== false && r.changed !== false
                   && (opType === 'renameSection' || opType === 'rename' || emptyPersonNode
@@ -16847,7 +17031,7 @@ const pBool = (desc) => ({ type: 'boolean', description: desc });
          * 主体节点（人物/场景/道具/单套画风）**能不能绑图**，看它下面有没有图片节点。
          * 没有的话 agent 以前会说"没有挂载位置"——那其实是个明确动作：给它建一个。
          */
-        if (/^(character-one|scene-one|prop-one|look-one)$/.test(String(n.template || ''))) {
+        if (/^(character-module|scene-one|prop-one|look-one)$/.test(String(n.template || ''))) {
           const picKid = (n.children || []).concat(n.content || []).some((c) => /media-image/.test(String(c.template || '')));
           bits.push(picKid ? '配图节点 有' : '配图节点 无（要给它绑图，先建一个「图片节点」）');
         }
