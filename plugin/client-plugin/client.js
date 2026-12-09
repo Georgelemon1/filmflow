@@ -1970,6 +1970,9 @@ button.ff-btn{background:transparent;font-family:inherit}
   border-bottom:1px solid var(--dsw-alias-border-l2);flex-wrap:wrap}
 .ff-assets-grid{flex:1;overflow:auto;padding:14px 16px 60px;
   display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px;align-content:start}
+/* 角色库新建（2026-12-09）：跟片库那一块同一个样子，只是没有骨架包 */
+.ff-assets-new{padding:12px 16px 0}
+.ff-assets-new .ff-new{margin:0}
 .ff-asset-card{border:1px solid var(--dsw-alias-border-l2);border-radius:10px;overflow:hidden;
   background:var(--dsw-alias-bg-layer-1);display:flex;flex-direction:column;cursor:pointer}
 .ff-asset-card:hover{border-color:var(--dsw-alias-brand-primary)}
@@ -6154,7 +6157,8 @@ function openImageNodePicker(n, mode) {
 					box.style.width = boxW + "px";
 					box.style.height = Math.round((boxW * ratio[1]) / ratio[0]) + "px";
 					box.style.boxSizing = "border-box";
-					box.textContent = busy ? "生成中…" : "还没有生成过";
+					/* 角色卡里没有"生成"这回事，别写「还没有生成过」（2026-12-09） */
+					box.textContent = busy ? "生成中…" : (LOCKED && CARD ? "空" : "还没有生成过");
 				}
 				if (last) {
 					const play = el("div", "ff-media-play", type === "video" ? "▶" : "⤢");
@@ -9987,6 +9991,10 @@ function openImageNodePicker(n, mode) {
 			const [tick, setTick] = react.useState(0);
 			const [libTab, setLibTab] = react.useState("项目");
 			const [libItems, setLibItems] = react.useState([]);
+			/* 角色库直接新建（2026-12-09 用户：「角色库也要跟片库一样可以直接新建」） */
+			const [newCard, setNewCard] = react.useState("");
+			const [makingCard, setMakingCard] = react.useState(false);
+			const [cardMsg, setCardMsg] = react.useState("");
 			const reload = () => setTick((t) => t + 1);
 
 			react.useEffect(() => {
@@ -10046,6 +10054,33 @@ function openImageNodePicker(n, mode) {
 					const im = (c.images || [])[0];
 					return im ? "/filmflow/library?action=file&id=" + encodeURIComponent(c.id) + "&f=" + encodeURIComponent(im.file) : "";
 				};
+				/*
+				 * 角色库新建（2026-12-09 用户）：「跟片库一样可以直接新建」。
+				 * 片库是「片名 + 骨架包 → 新建片子」；角色没有骨架包，就是一个名字 →
+				 * 建完立刻进这张卡自己的画布（跟点开一张卡一样）。
+				 * 同名已经有卡时不再偷偷并进去，直接打开那张（说不清是新建还是打开）。
+				 */
+				const createCard = async () => {
+					const name = String(newCard || "").trim();
+					if (!name) { setCardMsg("先给角色起个名字"); return; }
+					const same = (libItems || []).find((x) => String(x.name || "").trim() === name);
+					if (same) { setCardMsg("已经有「" + name + "」了，直接打开它"); setNewCard(""); openCardScreen(same); return; }
+					setMakingCard(true);
+					setCardMsg("");
+					try {
+						/* 起手就给一个 `## 身份`：跟画布上新建角色模块写出来的第一份 md 一致 */
+						const j = await post("/filmflow/library", { action: "save", card: { name, sections: [{ title: "身份", body: "" }] } });
+						const c = j && j.card;
+						if (!c || !c.id) throw new Error("宿主没回卡片");
+						setNewCard("");
+						setLibItems((old) => [c].concat(old || []));
+						setCardMsg("已新建「" + String(c.name || name) + "」");
+						openCardScreen(c);
+					} catch (e) {
+						setCardMsg("没建成：" + String((e && e.message) || e));
+					}
+					setMakingCard(false);
+				};
 				return h("div", { className: "ff-assets" },
 					h("div", { className: "ff-assets-bar" },
 						h("span", { className: "ff-docs-hd" }, "素材库"),
@@ -10057,6 +10092,23 @@ function openImageNodePicker(n, mode) {
 						h("span", { className: "ff-docs-meta" }, "角色库 · " + libItems.length + " 张卡（全局）"),
 						h("span", { style: { flex: 1 } }),
 					),
+					h("div", { className: "ff-assets-new" },
+						h("div", { className: "ff-new" },
+							h("div", { className: "ff-new-row" },
+								h("input", {
+									className: "ff-new-name",
+									placeholder: "新角色名",
+									value: newCard,
+									disabled: makingCard,
+									onChange: (e) => setNewCard(e.target.value),
+									onKeyDown: (e) => { if (e.key === "Enter") createCard(); },
+								}),
+								h("button", {
+									className: "ff-btn p",
+									disabled: makingCard,
+									onClick: createCard,
+								}, makingCard ? "建立中…" : "新建角色")),
+							cardMsg ? h("div", { className: "ff-msg" }, cardMsg) : null)),
 					h("div", { className: "ff-assets-grid" },
 						libItems.length ? libItems.map((c) => h("div", {
 							key: c.id,
@@ -10072,7 +10124,7 @@ function openImageNodePicker(n, mode) {
 								h("div", { className: "m" },
 								"图 " + ((c.images || []).length) + " · " + (c.voice ? "有音色" : "无音色")
 								+ (c.from && c.from.project ? "　来自 " + c.from.project : "")))))
-							: h("div", { className: "ff-media-empty", style: { gridColumn: "1/-1", margin: "auto" } }, "角色库还是空的：到画布上点角色节点的「卡」按钮")),
+							: h("div", { className: "ff-media-empty", style: { gridColumn: "1/-1", margin: "auto" } }, "角色库还是空的：上面写个名字就能新建")),
 					err ? h("div", { className: "ff-media-empty", style: { margin: "auto" } }, err) : null);
 			}
 			syncRailWidth();
