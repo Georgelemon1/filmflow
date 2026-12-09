@@ -1777,6 +1777,22 @@ button.ff-tpl-it:hover{background:var(--dsw-alias-bg-layer-2)}
 .ff-cell > .ff-node > .ff-node-hd .ff-node-t{font-size:15px;font-weight:700}
 /* 属性行：左标签 / 右正文，两列，不画框 */
 .ff-fields{display:flex;flex-direction:column;gap:9px}
+/* 角色模块里的固定媒体（2026-12-09）：预览 + 名字 + 一排同尺寸小按钮，默认不摊开表单 */
+.ff-fixed-media{display:flex;gap:10px;align-items:flex-start;padding:2px 0 4px}
+.ff-fixed-media-prev{flex:none;width:76px;height:76px;border-radius:8px;overflow:hidden;
+  border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.04);
+  display:flex;align-items:center;justify-content:center;position:relative}
+.ff-fixed-media-prev img{width:100%;height:100%;object-fit:cover;display:block}
+.ff-fixed-media-prev.audio{width:auto;height:32px;border:0;background:transparent}
+.ff-fixed-media-none{font-size:10.5px;color:var(--dsw-alias-label-tertiary)}
+.ff-fixed-media-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px;justify-content:center}
+.ff-fixed-media-title{font-size:12.5px;font-weight:600;line-height:1.3;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ff-fixed-media-ops{display:flex;gap:6px;flex-wrap:wrap}
+.ff-op2{font:inherit;font-size:11.5px;line-height:1.2;padding:4px 10px;border-radius:999px;
+  border:1px solid rgba(255,255,255,.14);background:transparent;color:var(--dsw-alias-label-secondary);cursor:pointer}
+.ff-op2:hover{border-color:rgba(255,255,255,.34);color:var(--dsw-alias-label-primary)}
+.ff-fixed-more{margin-top:6px;padding-top:8px;border-top:1px dashed rgba(255,255,255,.12)}
 .ff-field{padding:0;display:flex;flex-direction:column}
 .ff-field > .ff-node{display:grid;grid-template-columns:78px minmax(0,1fr);column-gap:12px;align-items:start;
   width:100%;box-sizing:border-box}
@@ -7656,7 +7672,7 @@ function openImageNodePicker(n, mode) {
 				 */
 				if (pseudo.length || media.length || rest.length) {
 					const box = el("div", "ff-fields");
-					for (const k of media) box.append(renderField(k, depth + 1));
+					for (const k of media) box.append(k && k.__fixed ? mediaFixedRow(k) : renderField(k, depth + 1));
 					for (const p of pseudo) box.append(renderField(p, depth + 1));
 					for (const k of rest) box.append(renderField(k, depth + 1));
 					cell.append(box);
@@ -7674,12 +7690,123 @@ function openImageNodePicker(n, mode) {
 				f.append(nodeCardEl(n));
 				if (pseudo.length || media.length || rest.length) {
 					const box = el("div", "ff-fields");
-					for (const k of media) box.append(renderField(k, depth + 1));
+					for (const k of media) box.append(k && k.__fixed ? mediaFixedRow(k) : renderField(k, depth + 1));
 					for (const p of pseudo) box.append(renderField(p, depth + 1));
 					for (const k of rest) box.append(renderField(k, depth + 1));
 					f.append(box);
 				}
 				return f;
+			}
+			/**
+			 * 角色模块里的固定媒体（2026-12-09 用户：「里面的布局不太有章法…都不统一」）。
+			 *
+			 * 模块里的图片/音色**不再整张媒体表单摊开**，统一成一行：
+			 *   预览 + 名字 + 一排同尺寸小按钮（换图/成品/生成/更多设置）。
+			 * 「更多设置」才展开原来的完整媒体卡（提示词/模型/比例/风格口径全在里头）。
+			 */
+			function mediaFixedRow(n) {
+				const media = n.media || {};
+				const isAudio = String(media.type || "image") === "audio";
+				const rootNow = String(n.root || (current() && current().root) || "");
+				const urlOf = (s) => {
+					const v = String(s || "");
+					if (!v) return "";
+					if (v.startsWith("/")) return v;
+					return "/filmflow/assets?action=file&root=" + encodeURIComponent(rootNow) + "&p=" + encodeURIComponent(v);
+				};
+				const last = media.latest && media.latest.src;
+				const imgRef = !isAudio && Array.isArray(n.mediaImages) && n.mediaImages[0] ? n.mediaImages[0].src : "";
+				const voiceRef = isAudio && Array.isArray(n.mediaAudios) && n.mediaAudios[0] ? n.mediaAudios[0].src : "";
+				const src = urlOf(last || imgRef || voiceRef);
+
+				const wrap = el("div", "ff-fixed-media");
+				const prev = el("div", "ff-fixed-media-prev" + (isAudio ? " audio" : ""));
+				if (isAudio) {
+					if (src) {
+						const au = el("audio", "ff-media-audio sm");
+						au.controls = true;
+						au.preload = "metadata";
+						au.src = src;
+						au.addEventListener("click", (ev) => ev.stopPropagation());
+						prev.append(au);
+					} else {
+						prev.append(el("span", "ff-fixed-media-none", "无音色"));
+					}
+				} else if (src) {
+					const img = el("img");
+					img.src = src;
+					img.loading = "lazy";
+					prev.append(img);
+				} else {
+					prev.append(el("span", "ff-fixed-media-none", "无图"));
+				}
+				wrap.append(prev);
+
+				const main = el("div", "ff-fixed-media-main");
+				main.append(el("div", "ff-fixed-media-title", String(n.title || (isAudio ? "音色" : "参考图"))));
+				const ops = el("div", "ff-fixed-media-ops");
+				const btn = (label, title, fn) => {
+					const b = el("button", "ff-op2", label);
+					b.title = title;
+					b.addEventListener("click", (ev) => { ev.stopPropagation(); fn(); });
+					ops.append(b);
+					return b;
+				};
+				const cardMode = !!(LOCKED && CARD);
+				if (cardMode) {
+					const pick = (kind) => {
+						const inp = el("input");
+						inp.type = "file";
+						inp.accept = kind === "voice" ? "audio/*" : "image/*";
+						inp.style.display = "none";
+						document.body.append(inp);
+						inp.addEventListener("change", async () => {
+							try {
+								for (const f of Array.from(inp.files || [])) {
+									const data = await new Promise((res, rej) => {
+										const fr = new FileReader();
+										fr.onload = () => res(String(fr.result || "").split(",")[1] || "");
+										fr.onerror = () => rej(new Error("读文件失败：" + f.name));
+										fr.readAsDataURL(f);
+									});
+									await post("/filmflow/library", { action: "addFile", id: CARD.id, kind, filename: f.name, data });
+								}
+								SIG.tree = "";
+								await load();
+							} catch (e) { showNote("没存成：" + String((e && e.message) || e)); }
+							try { inp.remove(); } catch { /* 忽略 */ }
+						});
+						inp.click();
+					};
+					btn(isAudio ? "换音色" : "换图", "从本地选文件", () => pick(isAudio ? "voice" : "image"));
+				} else {
+					if (isAudio) {
+						btn("换音色", "上传一段现成的音频当音色", () => openImageNodePicker(n, "audio"));
+					} else {
+						btn("换参考图", "生图的输入：会随生成请求发给模型", () => openImageNodePicker(n, "ref"));
+						btn("成品图", "把已经做好的图放进这个节点当成品", () => openImageNodePicker(n, "out"));
+					}
+					btn("生成", "按参数生成（提示词/模型在「更多设置」里）", async () => {
+						try {
+							await post("/filmflow/media", { action: "gen", root: rootNow, key: n.key });
+							SIG.tree = "";
+							await load();
+						} catch (e) { showNote("生成失败：" + String((e && e.message) || e)); }
+					});
+				}
+				main.append(ops);
+
+				/* 更多设置：展开原来的完整媒体卡（不带结构操作） */
+				let full = null;
+				const more = btn("更多设置", "提示词、模型、比例、风格口径", () => {
+					if (full) { full.remove(); full = null; more.textContent = "更多设置"; return; }
+					full = el("div", "ff-fixed-more");
+					try { full.append(mediaNodeEl({ ...n, __fixed: true })); } catch (e) { full.textContent = String((e && e.message) || e); }
+					wrap.append(full);
+					more.textContent = "收起设置";
+				});
+				wrap.append(main);
+				return wrap;
 			}
 			/** 一个单元：没有下级 = 一张卡；有下级 = 大框 + 格子。 */
 			function renderUnit(n, depth) {
@@ -7692,6 +7819,22 @@ function openImageNodePicker(n, mode) {
 					if (String(n.kind || "") === "media") unit.className += " media";
 					if (n.doc && n.doc.kind === "table") unit.className += " tbl";
 					unit.append(nodeCardEl(n));
+					return unit;
+				}
+				/*
+				 * 角色模块（角色库里它是顶层"项目"）：跟项目画布里的模块一个样子 ——
+				 * 固定媒体缩成两行，文字块跟在后面；不把媒体拆成格子。
+				 */
+				if (String(n.template || "") === "character-module") {
+					for (const k of media) { try { k.__fixed = true; } catch { /* 忽略 */ } }
+					const panel0 = el("div", "ff-panel");
+					panel0.append(nodeCardEl(n));
+					const box0 = el("div", "ff-fields");
+					for (const k of media) box0.append(mediaFixedRow(k));
+					for (const p of pseudo) box0.append(renderField(p, depth + 1));
+					for (const k of rest) box0.append(renderField(k, depth + 1));
+					panel0.append(box0);
+					unit.append(panel0);
 					return unit;
 				}
 				const panel = el("div", "ff-panel");
