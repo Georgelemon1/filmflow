@@ -296,7 +296,7 @@ export function saveCard(p) {
     id = slug(name) + '-' + Date.now().toString(36);
     dir = join(CARD_DIR, id);
     card = {
-      id, name, aliases: [], images: [], voice: null, extras: [], from: (p && p.from) || null,
+      id, name, aliases: [], images: [], outImage: null, voice: null, voiceRefs: [], extras: [], from: (p && p.from) || null,
       at: new Date().toISOString(), schema: 2,
     };
   }
@@ -327,7 +327,9 @@ export function saveCard(p) {
   return { ok: true, card: { ...card, dir, text, sections: parseCardSections(text) } };
 }
 
-/** 把项目里的图/音频复制进卡片目录（按 sha 去重） */
+/** 把项目里的图/音频复制进卡片目录（按 sha 去重）
+ *  files[]：{ abs, label, kind?, from? } —— kind：image（参考图，默认）｜out（成品图）｜audio｜audioRef。
+ *  入库时画布上的四摊媒体按 kind 落到卡里对应的四摊，跟卡自己的四个按钮写入同一套字段。 */
 export function addToCard(id, files) {
   const dir = join(CARD_DIR, String(id || ''));
   const card = readCard(dir);
@@ -336,27 +338,44 @@ export function addToCard(id, files) {
   const skipped = [];
   for (const f of files || []) {
     const abs = String((f && f.abs) || '');
+    const hint = String((f && f.kind) || '');
     if (!abs || !existsSync(abs)) { skipped.push({ src: abs, why: '文件不存在' }); continue; }
-    const isAudio = AUDIO_EXT.test(abs);
-    const isImage = MEDIA_EXT.test(abs);
+    const isAudio = hint === 'audio' || hint === 'audioRef' || AUDIO_EXT.test(abs);
+    const isImage = MEDIA_EXT.test(abs) && !isAudio;
     if (!isAudio && !isImage) { skipped.push({ src: abs, why: '不是图片/音频' }); continue; }
     const sha = sha256(abs);
+    const at = new Date().toISOString();
+    const fromProject = String((f.from && f.from.project) || '');
     if (isImage) {
-      card.images = Array.isArray(card.images) ? card.images : [];
-      if (card.images.some((x) => x.sha === sha)) { skipped.push({ src: abs, why: '这张图已经在卡里' }); continue; }
-      const rel = 'images/' + (f.label ? slug(f.label) + '-' : '') + sha.slice(0, 8) + (extname(abs).toLowerCase() || '.png');
+      const isOut = hint === 'out';
+      if (isOut) {
+        if (card.outImage && card.outImage.sha === sha) { skipped.push({ src: abs, why: '这张成品图已经在卡里' }); continue; }
+      } else {
+        card.images = Array.isArray(card.images) ? card.images : [];
+        if (card.images.some((x) => x.sha === sha)) { skipped.push({ src: abs, why: '这张图已经在卡里' }); continue; }
+      }
+      const rel = 'images/' + (f.label && !isOut ? slug(f.label) + '-' : '') + sha.slice(0, 8) + (extname(abs).toLowerCase() || '.png');
       mkdirSync(join(dir, 'images'), { recursive: true });
       copyFileSync(abs, join(dir, rel));
-      const rec = { file: rel, label: String(f.label || ''), sha, at: new Date().toISOString() };
-      card.images.push(rec);
+      const rec = { file: rel, label: String(f.label || ''), sha, at, fromProject };
+      if (isOut) card.outImage = rec;
+      else card.images.push(rec);
       added.push(rec);
     } else {
+      card.voiceRefs = Array.isArray(card.voiceRefs) ? card.voiceRefs : [];
       if (card.voice && card.voice.sha === sha) { skipped.push({ src: abs, why: '这条音色已经在卡里' }); continue; }
+      if (card.voiceRefs.some((x) => x.sha === sha)) { skipped.push({ src: abs, why: '这条参考音频已经在卡里' }); continue; }
       const rel = 'voice/' + sha.slice(0, 8) + (extname(abs).toLowerCase() || '.mp3');
       mkdirSync(join(dir, 'voice'), { recursive: true });
       copyFileSync(abs, join(dir, rel));
-      card.voice = { file: rel, sha, at: new Date().toISOString(), fromProject: String((f.from && f.from.project) || '') };
-      added.push(card.voice);
+      const rec = { file: rel, sha, at, fromProject };
+      /*
+       * 第一条音频当「音色」（latest），后面的进 voiceRefs（参考音频）——
+       * 跟画布上的音频节点一样：一条成品音色 + 任意多条参考音频。
+       */
+      if (!card.voice) card.voice = rec;
+      else card.voiceRefs.push(rec);
+      added.push(rec);
     }
   }
   card.updatedAt = new Date().toISOString();
@@ -381,45 +400,102 @@ export function cardFilePath(id, rel) {
   return existsSync(abs) ? abs : '';
 }
 
-/** 往卡里加一条文件（图片或音色）。data 是 Buffer。替换音色 = 先删再加。 */
+/**
+ * 这张卡里还有谁在用同一个文件（删文件前查一下，免得删掉别人还在用的）。
+ * 卡的媒体分四摊：参考图 images / 成品图 outImage / 音色 voice / 参考音频 voiceRefs。
+ */
+function fileUsers(card, file) {
+  const f = String(file || '');
+  const users = [];
+  if ((card.images || []).some((x) => String(x.file) === f)) users.push('image');
+  if (card.outImage && String(card.outImage.file) === f) users.push('outImage');
+  if (card.voice && String(card.voice.file) === f) users.push('voice');
+  if ((card.voiceRefs || []).some((x) => String(x.file) === f)) users.push('voiceRef');
+  for (const x of card.extras || []) {
+    if ((x.images || []).some((im) => String(im.file) === f)) users.push('extra');
+    if (x.voice && String(x.voice.file) === f) users.push('extra');
+  }
+  return users;
+}
+
+/** 从磁盘删掉卡里的一个文件 —— 还有别人在用就留着。 */
+function dropCardFile(dir, card, file) {
+  const clean = String(file || '');
+  if (!clean || fileUsers(card, clean).length) return;
+  try { removePath(join(dir, ...clean.split('/'))); } catch { /* 没了也算删 */ }
+}
+
+/**
+ * 往卡里加一条文件（参考图 / 成品图 / 音色 / 参考音频）。data 是 Buffer。
+ *
+ * **四个动作跟画布上的媒体节点一一对应**（2026-12-09 用户：库里的角色模块，操作逻辑和代码
+ * 都要跟画布上的角色模块接近）：
+ *   image     → 参考图（`images[]`，跟节点的 mediaImages 同构）
+ *   outImage  → 成品图（`outImage`，跟节点的 media.latest 同构）
+ *   voice     → 音色（`voice`，跟音频节点的 media.latest 同构）
+ *   voiceRef  → 参考音频（`voiceRefs[]`，跟音频节点的 media.refAudios 同构）
+ */
 export function addCardFile(id, kind, filename, buf) {
   const dir = join(CARD_DIR, String(id || ''));
   const card = readCard(dir);
   if (!card) throw new Error('没有这张卡：' + id);
   if (!buf || !buf.length) throw new Error('空文件');
-  const isVoice = String(kind) === 'voice';
+  const k = String(kind || 'image');
+  const isVoice = k === 'voice';
+  const isVoiceRef = k === 'voiceRef';
+  const isOut = k === 'outImage';
   const sha = createHash('sha256').update(buf).digest('hex');
-  const ext = extname(String(filename || '')).toLowerCase() || (isVoice ? '.mp3' : '.png');
-  if (isVoice) {
-    const rel = 'voice/' + sha.slice(0, 8) + ext;
+  const ext = extname(String(filename || '')).toLowerCase() || (isVoice || isVoiceRef ? '.mp3' : '.png');
+  const rec = { file: (isVoice || isVoiceRef ? 'voice/' : 'images/') + sha.slice(0, 8) + ext, sha, at: new Date().toISOString(), fromProject: '' };
+  if (isVoice || isVoiceRef) {
+    card.voiceRefs = Array.isArray(card.voiceRefs) ? card.voiceRefs : [];
+    if (card.voice && card.voice.sha === sha) return { ok: true, card, dup: true };
+    if (card.voiceRefs.some((x) => x.sha === sha)) return { ok: true, card, dup: true };
     mkdirSync(join(dir, 'voice'), { recursive: true });
-    writeFileSync(join(dir, rel), buf);
-    card.voice = { file: rel, sha, at: new Date().toISOString(), fromProject: '' };
+    writeFileSync(join(dir, rec.file), buf);
+    /* 第一条音频默认当音色（卡里总得有个人声），后来的进参考音频 */
+    if (isVoice) card.voice = rec;
+    else if (!card.voice) card.voice = rec;
+    else card.voiceRefs.push(rec);
+  } else if (isOut) {
+    if (card.outImage && card.outImage.sha === sha) return { ok: true, card, dup: true };
+    mkdirSync(join(dir, 'images'), { recursive: true });
+    writeFileSync(join(dir, rec.file), buf);
+    card.outImage = rec;
   } else {
     card.images = Array.isArray(card.images) ? card.images : [];
     if (card.images.some((x) => x.sha === sha)) return { ok: true, card, dup: true };
-    const rel = 'images/' + sha.slice(0, 8) + ext;
     mkdirSync(join(dir, 'images'), { recursive: true });
-    writeFileSync(join(dir, rel), buf);
-    card.images.push({ file: rel, label: '', sha, at: new Date().toISOString() });
+    writeFileSync(join(dir, rec.file), buf);
+    card.images.push({ ...rec, label: '' });
   }
   card.updatedAt = new Date().toISOString();
   writeCard(dir, card);
   return { ok: true, card };
 }
 
-/** 删卡里的一条图（rel）或整条音色（kind='voice'） */
+/** 删卡里的一条媒体。kind：image（按 file 删参考图）｜outImage｜voice｜voiceRef。 */
 export function removeCardFile(id, rel, kind) {
   const dir = join(CARD_DIR, String(id || ''));
   const card = readCard(dir);
   if (!card) throw new Error('没有这张卡：' + id);
-  if (String(kind) === 'voice') {
-    if (card.voice) { try { removePath(join(dir, card.voice.file)); } catch { /* 没了也算删 */ } }
+  const k = String(kind || 'image');
+  const clean = String(rel || '');
+  card.voiceRefs = Array.isArray(card.voiceRefs) ? card.voiceRefs : [];
+  if (k === 'voice') {
+    const f = card.voice ? String(card.voice.file) : '';
     card.voice = null;
+    dropCardFile(dir, card, f);
+  } else if (k === 'voiceRef') {
+    card.voiceRefs = card.voiceRefs.filter((x) => String(x.file) !== clean);
+    dropCardFile(dir, card, clean);
+  } else if (k === 'outImage') {
+    const f = card.outImage ? String(card.outImage.file) : '';
+    card.outImage = null;
+    dropCardFile(dir, card, f);
   } else {
-    const clean = String(rel || '');
     card.images = (card.images || []).filter((x) => String(x.file) !== clean);
-    try { removePath(join(dir, ...clean.split('/'))); } catch { /* 忽略 */ }
+    dropCardFile(dir, card, clean);
   }
   card.updatedAt = new Date().toISOString();
   writeCard(dir, card);

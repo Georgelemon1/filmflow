@@ -349,26 +349,26 @@ function buildEditNode(root) {
 
   const bar = mk('div', 'ff-edit-bar');
   const bImport = mk('button', 'b', '导入分镜');
-  bImport.title = '按分镜行序 + 生成单元 + 素材，自动排一条时间轴';
+  bImport.title = '导入分镜';
   const bSplit = mk('button', 'b', '✂ 切');
-  bSplit.title = '在播放头处把当前这段切成两段（S）';
+  bSplit.title = '切开';
   const bPlay = mk('button', 'b', '▶');
-  bPlay.title = '播放 / 暂停（空格）';
+  bPlay.title = '播放';
   const bUndo = mk('button', 'b', '撤回');
-  bUndo.title = '撤回操作（Ctrl+Z）';
+  bUndo.title = '撤回';
   const bRedo = mk('button', 'b', '恢复');
-  bRedo.title = '反方向撤回：恢复（Ctrl+Shift+Z / Ctrl+Y）';
+  bRedo.title = '恢复';
   const bCopy = mk('button', 'b', '复制');
-  bCopy.title = '复制选中片段（Ctrl+C）';
+  bCopy.title = '复制';
   const bPaste = mk('button', 'b', '粘贴');
-  bPaste.title = '把复制的片段插到选中段之后（Ctrl+V）';
+  bPaste.title = '粘贴';
   const bZoomOut = mk('button', 'b', '−');
   const bZoomIn = mk('button', 'b', '+');
   const bWide = mk('button', 'b', '⤢');
-  bWide.title = '宽屏：时间轴拉宽（细调切点用）';
+  bWide.title = '拉宽';
   const bRender = mk('button', 'b', '出片');
   const bEdl = mk('button', 'b', 'EDL');
-  bEdl.title = '导出 EDL（CMX 3600）：进 Resolve / Premiere 精剪用';
+  bEdl.title = '导出 EDL';
   bUndo.disabled = true;
   bRedo.disabled = true;
   bar.append(bImport, bSplit, bPlay, bUndo, bRedo, bCopy, bPaste, bZoomOut, bZoomIn, bWide, mk('span', 'sp'), bRender, bEdl);
@@ -393,7 +393,7 @@ function buildEditNode(root) {
   const inspActs = mk('div', 'acts');
 
   const bAdd = mk('button', 'b', '+ 添素材');
-  bAdd.title = '加到离播放头最近的接缝处（本地文件 / 素材库）';
+  bAdd.title = '加素材';
   inspActs.append(bAdd);
   const msg = mk('div', 'ff-edit-msg', '');
   insp.append(inspHd, inspKv, inspActs, msg);
@@ -613,7 +613,7 @@ function buildEditNode(root) {
 
     /* A1：占位（旁白/BGM 下一批） */
     const rowA = mk('div', 'ff-edit-row a');
-    const a1 = mk('div', 'ff-edit-a1', 'A1 · 旁白/BGM（下一批）');
+    const a1 = mk('div', 'ff-edit-a1', 'A1 旁白/BGM');
     a1.style.width = Math.min(220, Math.max(120, total() * pps)) + 'px';
     rowA.append(a1);
     content.append(rowA);
@@ -917,7 +917,7 @@ function buildEditNode(root) {
       setMsg('导入完成：' + T.clips.length + ' 段，' + (T.total ? Number(T.total).toFixed(1) + 's' : '')
         + (T.missingCount ? '，缺 ' + T.missingCount + ' 段' : '')
         + (T.splitCount ? '，估计切点 ' + T.splitCount + ' 处（黄色虚线，可拖）' : '')
-        + '。顺序按分镜表重排（手工移动过的顺序会被覆盖）');
+        + '');
       lastSig = '';
       paint(true);
       syncVideo(true);
@@ -934,7 +934,7 @@ function buildEditNode(root) {
     if (!c || c.missing || c.skip) { setMsg('播放头这一段没有可切的素材', true); return; }
     const local = t - startOf(i);
     const src = snapFrame(Number(c.in) + local);
-    if (src - Number(c.in) < 0.06 || Number(c.out) - src < 0.06) { setMsg('离太近，切不动（至少 0.06s）', true); return; }
+    if (src - Number(c.in) < 0.06 || Number(c.out) - src < 0.06) { setMsg('切不动', true); return; }
     pushUndo();
     const right = JSON.parse(JSON.stringify(c));
     right.in = Math.round(src * 1e6) / 1e6;
@@ -1029,7 +1029,7 @@ function buildEditNode(root) {
           video.src = urlOf(job.out);
           vidIdx = -1;
         } else if (job.status === 'cancelled') {
-          setMsg('已停止（已出的段留在缓存里，再点出片会接着用）');
+          setMsg('已停止');
         } else {
           setMsg('出片失败：' + String(job.error || ''), true);
         }
@@ -1047,7 +1047,7 @@ function buildEditNode(root) {
     const c = T.clips[sel];
     if (!c) { setMsg('先点选一段', true); return false; }
     clipClip = JSON.parse(JSON.stringify(c));
-    if (!cut) { setMsg('已复制：' + (c.row || '') + '（Ctrl+V 粘到选中段之后）'); return true; }
+    if (!cut) { setMsg('已复制：' + (c.row || '') + ''); return true; }
     pushUndo();
     T.clips.splice(sel, 1);
     sel = Math.min(sel, T.clips.length - 1);
@@ -1182,7 +1182,7 @@ function buildEditNode(root) {
     const f = filePicker.files && filePicker.files[0];
     filePicker.value = '';
     if (!f) return;
-    if (f.size > 180 * 1024 * 1024) { setMsg('视频太大（上限 180MB）', true); return; }
+    if (f.size > 180 * 1024 * 1024) { setMsg('视频太大', true); return; }
     setMsg('正在导入本地素材：' + f.name + '…');
     const fr = new FileReader();
     fr.onload = async () => {
@@ -1250,6 +1250,18 @@ function buildEditNode(root) {
 }
 
 /**
+ * 卡里的一个文件 → 画布上的媒体记录（2026-12-09 用户：库和画布用同一套记录）。
+ * `src` 走库路由（渲染端对 "/" 开头直接当 URL），`file` 留着删除时回传给宿主。
+ */
+function cardFileIt(card, rec, type) {
+  const file = String((rec && rec.file) || "");
+  return {
+    src: "/filmflow/library?action=file&id=" + encodeURIComponent(card.id) + "&f=" + encodeURIComponent(file),
+    file, bytes: 0, type: type || "image", at: String((rec && rec.at) || ""),
+  };
+}
+
+/**
  * 把一张人物卡折成**项目形状**的 state（2026-11-30 用户：画布格式要跟正常项目完全一样）。
  *
  * 为什么这么做：画布（nodeEl / 连线 / 适应窗口 / 平移缩放）已经是成品，
@@ -1291,9 +1303,15 @@ function cardProject(card) {
     ],
   };
   const imgNode = {
-    key: "参考图", title: String(c.name || "人物") + "·参考图",
+    key: "参考图", title: String(c.name || "角色") + "·参考图",
     kind: "media", template: "media-image", nodeRole: "gen-image",
-    media: { type: "image", model: "", prompt: "", latest: null, status: "idle" },
+    /*
+     * 跟画布上的图片节点同一套字段（2026-12-09 用户：库里的角色模块，操作逻辑和代码都要跟画布接近）：
+     *   mediaImages = 参考图（卡的 images[]）；media.latest = 成品图（卡的 outImage）。
+     */
+    media: c.outImage
+      ? { type: "image", model: "", prompt: "", status: "idle", latest: cardFileIt(c, c.outImage, "image") }
+      : { type: "image", model: "", prompt: "", latest: null, status: "idle" },
     mediaImages: (Array.isArray(c.images) ? c.images : []).map((im, i) => ({
       id: "cimg" + i,
       /* 库里的文件用库路由取；渲染端对 "/" 开头的 src 直接当成品 URL 用 */
@@ -1303,18 +1321,18 @@ function cardProject(card) {
     children: [],
   };
   const voiceNode = {
-    key: "音色", title: String(c.name || "人物") + "-音色",
+    key: "音色", title: String(c.name || "角色") + "-音色",
     kind: "media", template: "media-audio", nodeRole: "gen-audio",
     media: {
       type: "audio", model: "", prompt: "", status: "idle",
-      latest: c.voice
-        ? { src: "/filmflow/library?action=file&id=" + encodeURIComponent(c.id) + "&f=" + encodeURIComponent(c.voice.file), bytes: 0, file: String(c.voice.file || "") }
-        : null,
+      latest: c.voice ? cardFileIt(c, c.voice, "audio") : null,
     },
+    /* 参考音频（卡的 voiceRefs[]）= 音频节点的 media.refAudios */
+    mediaAudios: (Array.isArray(c.voiceRefs) ? c.voiceRefs : []).map((x) => cardFileIt(c, x, "audio")),
     mediaImages: [], children: [],
   };
   const moduleNode = {
-    key: "card", title: String(c.name || "人物"), no: "",
+    key: "card", title: String(c.name || "角色"), no: "",
     template: "character-module", nodeRole: "content", identity: "character-module",
     src: "角色.md", line: 0, whole: true, text, fileText: text,
     shape, shapeOk: true,
@@ -1349,9 +1367,7 @@ function cardProject(card) {
       kind: "media", template: "media-audio", nodeRole: "gen-audio",
       media: {
         type: "audio", model: "", prompt: "", status: "idle",
-        latest: x.voice
-          ? { src: "/filmflow/library?action=file&id=" + encodeURIComponent(c.id) + "&f=" + encodeURIComponent(x.voice.file), bytes: 0, file: String(x.voice.file || "") }
-          : null,
+        latest: x.voice ? cardFileIt(c, x.voice, "audio") : null,
       },
       mediaImages: [],
     });
@@ -1359,7 +1375,7 @@ function cardProject(card) {
   return {
     id: "card:" + c.id,
     root: "card:" + c.id,
-    title: String(c.name || "人物"),
+    title: String(c.name || "角色"),
     declPath: "",
     agent: null, pendingProposals: [], feed: [], agentMsgs: [],
     stages: [moduleNode].concat(extraStages),
@@ -1550,7 +1566,7 @@ function cardProject(card) {
 .ff-media-addimg:hover{border-color:var(--dsw-alias-brand-primary)}
 /* 音频节点（2026-12-02）：预览框里的播放器 + 参考音频清单 */
 .ff-media-audio{width:100%;height:34px;display:block}
-.ff-media-audio.sm{height:28px;flex:1;min-width:0}
+.ff-media-audio.sm{height:28px;flex:0 0 200px;width:200px;min-width:0}
 .ff-media-reflist{display:flex;flex-direction:column;gap:4px;padding:4px 2px 0}
 .ff-media-refrow{display:flex;align-items:center;gap:4px}
 .ff-media-refrow .ff-media-addimg{font-size:10px;padding:0 6px;line-height:18px}
@@ -1728,6 +1744,9 @@ button.ff-tpl-it:hover{background:var(--dsw-alias-bg-layer-2)}
 .ff-tpl-group{font-size:10.5px;color:var(--dsw-alias-label-secondary);padding:6px 6px 2px}
 .ff-tpl-empty{font-size:12px;color:var(--dsw-alias-label-secondary);padding:8px 6px}
 .ff-tpl-custom{margin:0 0 6px;border:1px dashed var(--dsw-alias-border-secondary,rgba(0,0,0,.18))!important;color:var(--dsw-alias-brand-primary,#2563c4)}
+/* 角色库取卡：一行一张卡（缩略图 + 名字），不写说明 */
+.ff-tpl-it.ff-cardpick{display:flex;align-items:center;gap:8px}
+.ff-cardpick-im{width:22px;height:22px;border-radius:4px;object-fit:cover;flex:none;background:var(--dsw-alias-bg-layer-2)}
 
 /* 删除确认条（替掉原生 confirm） */
 .ff-confirm{position:fixed;z-index:41;width:280px;display:flex;flex-direction:column;gap:10px;
@@ -2468,8 +2487,13 @@ body{
 		}
 
 		/** 读一次全量状态。 */
-		async function fetchState() {
-			const res = await fetch("/filmflow/state", { headers: { accept: "application/json" } });
+		/**
+		 * @param fresh true = 强制宿主重建（?fresh=1）。轮询发现 rev 变了以后必须用 fresh：
+		 *   宿主有"手里有旧值就先给旧值、后台慢慢重建"的快路径（2026-12-03），
+		 *   不加 fresh 就会拿着旧 state 画一遍、又把 lastRev 记成新的 ⇒ 画布永远停在旧样子。
+		 */
+		async function fetchState(fresh) {
+			const res = await fetch("/filmflow/state" + (fresh ? "?fresh=1" : ""), { headers: { accept: "application/json" } });
 			if (!res.ok) throw new Error("HTTP " + res.status);
 			return res.json();
 		}
@@ -2560,7 +2584,7 @@ body{
 				if (!CARD) return;
 				const nodeId = String(n.key || "").replace(/^x:/, "");
 				if (!nodeId) return;
-				if (!confirm("从这张角色卡里删掉「" + String(n.title || "") + "」？里面的图和音也会一起删。")) return;
+				if (!confirm("删掉「" + String(n.title || "") + "」？")) return;
 				try {
 					await post("/filmflow/library", { action: "removeNode", id: CARD.id, node: nodeId });
 					SIG.tree = "";
@@ -2662,7 +2686,7 @@ let FIT_ROOT = '';
 			/* 紧凑 / 全文：画布利用率不够时的总开关（用户 2026-10-23） */
 			/* 节点宽度：限 360 / 不限（不限时正文折行少、卡片矮，但整图更宽） */
 			const btnWide = el("div", "ff-btn", WIDE ? "宽度：不限" : "宽度：限360");
-			btnWide.title = "不限=每个节点按内容自己撑开；限360=之前那样固定最大宽度";
+			btnWide.title = "宽度";
 			btnWide.addEventListener("click", () => {
 				WIDE = !WIDE;
 				try { localStorage.setItem("ff.wide", WIDE ? "1" : "0"); } catch { /* 忽略 */ }
@@ -2674,7 +2698,7 @@ let FIT_ROOT = '';
 
 			/* 版式：纵向（默认，和之前一样）/ 横向（节点并排，治超长竖条） */
 			const btnLayout = el("div", "ff-btn", LAYOUT === "h" ? "版式：横向" : "版式：纵向");
-			btnLayout.title = "横向=把顶层节点并排成一列一列（适合节点多、每个都不长的片）";
+			btnLayout.title = "版式";
 			btnLayout.addEventListener("click", () => {
 				LAYOUT = LAYOUT === "h" ? "v" : "h";
 				try { localStorage.setItem("ff.layout", LAYOUT); } catch { /* 忽略 */ }
@@ -2686,7 +2710,7 @@ let FIT_ROOT = '';
 
 			/* 资产布局：单列（旧版型，默认）/ 网格（试验档） */
 			const btnGrid = el("div", "ff-btn", GRID ? "资产：网格" : "资产：单列");
-			btnGrid.title = "网格=同一父节点下的媒体节点横向并排；单列=之前的版型";
+			btnGrid.title = "资产排列";
 			btnGrid.addEventListener("click", () => {
 				GRID = !GRID;
 				try { localStorage.setItem("ff.grid", GRID ? "1" : "0"); } catch { /* 忽略 */ }
@@ -2700,7 +2724,7 @@ let FIT_ROOT = '';
 			 * 选「全图」= 原来的完整导图。
 			 */
 			const focusSel = el("select", "ff-focus-sel");
-			focusSel.title = "只看某一个节点（节点多的时候用）";
+			focusSel.title = "只看这个节点";
 			focusSel.addEventListener("change", () => {
 				FOCUS = String(focusSel.value || "");
 				try {
@@ -2729,7 +2753,7 @@ let FIT_ROOT = '';
 			 * 这里给一个：列出来、点一下就用 openSession 打开，并把绑定改回那条。
 			 */
 			const btnSess = el("div", "ff-btn", "会话历史");
-			btnSess.title = "找回以前的对话：换过会话就从这里切回去";
+			btnSess.title = "切换会话";
 			btnSess.addEventListener("click", () => { void openSessions(); });
 
 			btnUndo.addEventListener("click", () => { void structure({ type: "undo" }); });
@@ -2799,12 +2823,11 @@ let FIT_ROOT = '';
 				box.addEventListener("click", (ev) => { if (ev.target === box) closeSessions(); });
 				const card = el("div", "ff-sess-card");
 				const hd = el("div", "ff-sess-hd");
-				hd.append(el("div", null, "会话历史（" + rows.length + " 条）"));
+				hd.append(el("div", null, "历史（" + rows.length + " 条）"));
 				const x = el("div", "ff-btn", "关闭");
 				x.addEventListener("click", closeSessions);
 				hd.append(x);
 				card.append(hd);
-				card.append(el("div", "ff-sess-note", "点「打开」就用这条会话继续：界面切过去，agent 下次也被叫回这条。老会话里的内容不会丢。"));
 				const openIt = async (id) => {
 				try { localStorage.setItem("ff.sess." + rootNow, id); } catch { /* 忽略 */ }
 					try { await post("/filmflow/session", { root: rootNow, sessionId: id }); }
@@ -2823,7 +2846,7 @@ let FIT_ROOT = '';
 				let when = "";
 				if (mt) { try { when = new Date(mt).toLocaleString(); } catch { when = mt; } }
 				const kb = r.meta && r.meta.size ? Math.max(1, Math.round(r.meta.size / 1024)) + " KB" : "";
-				left.append(el("div", "ff-sess-t", (r.id === cur ? "● " : "") + (when || "（没有时间信息）") + (kb ? "　" + kb : "")));
+				left.append(el("div", "ff-sess-t", (r.id === cur ? "● " : "") + (when || "—") + (kb ? "　" + kb : "")));
 				left.append(el("div", "ff-sess-id", r.id));
 				if (r.tag) left.append(el("div", "ff-sess-note", r.tag));
 				const open = el("div", "ff-btn" + (r.id === cur ? " off" : ""), r.id === cur ? "当前" : "打开");
@@ -3692,7 +3715,7 @@ let FIT_ROOT = '';
 							return;
 						}
 					}
-					showNote("没在文件里找到这一行（可能刚被别处改过），刷新再看");
+					showNote("找不到这一行");
 				} catch (e) {
 					showNote("删行失败：" + String((e && e.message) || e));
 				}
@@ -3722,7 +3745,7 @@ let FIT_ROOT = '';
 							return;
 						}
 					}
-					showNote("没在文件里找到这一行（可能刚被别处改过），刷新再看");
+					showNote("找不到这一行");
 				} catch (e) {
 					showNote("改格子失败：" + String((e && e.message) || e));
 				}
@@ -3730,7 +3753,7 @@ let FIT_ROOT = '';
 
 			/** 双击一格 → 就地变成输入框；回车/失焦保存，Esc 取消。 */
 			function bindCellEdit(td, n, cols, row, key) {
-				td.title = "双击改这一格";
+				td.title = "双击编辑";
 				td.addEventListener("dblclick", (ev) => {
 					ev.stopPropagation();
 					ev.preventDefault();
@@ -3836,7 +3859,7 @@ let FIT_ROOT = '';
 						origin,
 						timer: setTimeout(() => clearGenConfirm(), 8000),
 					};
-					showNote("再点一次「确认生成」—— 这一步才开始花钱（8 秒不点自动取消）", "warn");
+					showNote("再点一次确认", "warn");
 					return;
 				}
 				clearGenConfirm();
@@ -4027,7 +4050,7 @@ let FIT_ROOT = '';
 				const images = replace ? made.slice() : [...new Set([...refImagesOf(n, elementId), ...made])];
 				const r2 = await refPost(n, { action: "bind", id: elementId, images });
 				if (r2 && r2.ok === false) throw new Error(r2.error || "绑定失败");
-				showNote("已绑定：" + images.length + " 张 · 全片生效", "ok");
+				showNote("已绑定：" + images.length + " 张", "ok");
 				await refreshAfterRefs();
 			}
 
@@ -4060,7 +4083,7 @@ let FIT_ROOT = '';
 					{ label: "选本地图片…", fn: () => pickImageFiles((files) => {
 						uploadRefs(n, elementId, files, replace).catch((e) => showNote(String((e && e.message) || e)));
 					}) },
-					{ label: "从素材库选（已生成的图）…", fn: () => openAssetPicker(n, elementId, replace) },
+					{ label: "从素材库选…", fn: () => openAssetPicker(n, elementId, replace) },
 				]);
 			}
 
@@ -4072,7 +4095,7 @@ let FIT_ROOT = '';
 						const wrap = el("div", "ff-refs-panel");
 						const box = el("div", "box");
 						const head = el("div", "row");
-						head.append(el("div", "grow", "素材库 · 全库图片（" + imgs.length + " 张，素材角色 " + roles.length + "）"));
+						head.append(el("div", "grow", "素材库（" + imgs.length + " 张 · 角色 " + roles.length + "）"));
 						const bClose = el("div", "ff-btn", "关闭");
 						bClose.addEventListener("click", () => wrap.remove());
 						head.append(bClose);
@@ -4100,7 +4123,7 @@ let FIT_ROOT = '';
 						};
 						if (!imgs.length) {
 							const empty = el("div", "row");
-							empty.append(el("div", "grow", "全库还没有图片（视频/音频不能当参考图）"));
+							empty.append(el("div", "grow", "没有图片"));
 							box.append(empty);
 						}
 						if (roles.length) {
@@ -4141,18 +4164,18 @@ let FIT_ROOT = '';
 					const wrap = el("div", "ff-refs-panel");
 					const box = el("div", "box");
 					const head = el("div", "row");
-					head.append(el("div", "grow", "新建参考元素"));
+					head.append(el("div", "grow", "新建元素"));
 					box.append(head);
 
 					const rowName = el("div", "row");
 					const inp = el("input", "ff-inline-edit");
-					inp.placeholder = "元素名（例如：唐老板 / A室）";
+					inp.placeholder = "名字";
 					rowName.append(inp);
 					box.append(rowName);
 
 					const rowKind = el("div", "row");
 					const sel = el("select", "ff-tbl-psel");
-					for (const pair of [["person", "人物"], ["scene", "场景"], ["prop", "道具"], ["look", "画风/影调"]]) {
+					for (const pair of [["person", "角色"], ["scene", "场景"], ["prop", "道具"], ["look", "画风/影调"]]) {
 						const o = el("option", undefined, pair[1]);
 						o.value = pair[0];
 						sel.append(o);
@@ -4164,7 +4187,7 @@ let FIT_ROOT = '';
 
 					/* 素材：本地文件 / 素材库（角色库 + 全部项目），选完先在这里看缩略图 */
 					const rowImg = el("div", "row");
-					const imgState = el("div", "grow", "素材：未选");
+					const imgState = el("div", "grow", "未选");
 					const bLocal = el("div", "ff-btn", "选本地图片…");
 					const bLib = el("div", "ff-btn", "从素材库选…");
 					rowImg.append(imgState, bLocal, bLib);
@@ -4178,7 +4201,7 @@ let FIT_ROOT = '';
 
 					const showPicked = () => {
 						area.textContent = "";
-						if (!picked) { imgState.textContent = "素材：未选（先建也行，之后点格子里的浅字再选图）"; return; }
+						if (!picked) { imgState.textContent = "未选"; return; }
 						const row = el("div", "row");
 						const im = el("img");
 						im.style.width = "54px";
@@ -4210,7 +4233,7 @@ let FIT_ROOT = '';
 					fetchGlobalVideos()
 						.then((vids) => {
 							area.textContent = "";
-							if (!vids.length) { area.append(el("div", "row", "素材库里还没有视频（先在别的单元出一段）")); return; }
+							if (!vids.length) { area.append(el("div", "row", "没有视频")); return; }
 							const grid = el("div", "ff-ref-pick-grid");
 							for (const it of vids) {
 								const cell = el("div", "ff-ref-pick-item");
@@ -4267,7 +4290,7 @@ let FIT_ROOT = '';
 									area.append(el("div", "row", "全部素材（" + others.length + "）"));
 									area.append(mkGrid(others));
 								}
-								if (!roles.length && !others.length) area.append(el("div", "row", "全库还没有图片，先用「选本地图片…」"));
+								if (!roles.length && !others.length) area.append(el("div", "row", "没有图片"));
 							})
 							.catch((e) => { area.textContent = "素材库打不开：" + String((e && e.message) || e); });
 					});
@@ -4364,17 +4387,17 @@ let FIT_ROOT = '';
 				const box = el("div", "box");
 				const head = el("div", "row");
 				head.append(el("div", "grow", "给「" + String(label || "这个元素") + "」选参考图"));
-				const bLater = el("div", "ff-btn", "稍后再说");
+				const bLater = el("div", "ff-btn", "取消");
 				head.append(bLater);
 				box.append(head);
 
 				const tip = el("div", "row");
-				tip.append(el("div", "grow", "图会绑到这个元素上，全片生效（一个元素只配一次）"));
+				tip.append(el("div", "grow", ""));
 				box.append(tip);
 
 				const rowBtn = el("div", "row");
 				const bLocal = el("div", "ff-btn", "选本地图片…");
-				const bLib = el("div", "ff-btn", "从素材库选（已生成的图）…");
+				const bLib = el("div", "ff-btn", "从素材库选…");
 				rowBtn.append(bLocal, bLib);
 				box.append(rowBtn);
 
@@ -4434,7 +4457,7 @@ let FIT_ROOT = '';
 								area.append(mkGrid(others));
 							}
 							if (!roles.length && !others.length) {
-								area.append(el("div", "row", "全库还没有图片（视频/音频不能当参考图），先用「选本地图片…」"));
+								area.append(el("div", "row", "没有图片"));
 							}
 						})
 						.catch((e) => { area.textContent = "素材库打不开：" + String((e && e.message) || e); });
@@ -4480,7 +4503,7 @@ let FIT_ROOT = '';
 				const url = "/filmflow/refs/file?root=" + encodeURIComponent(root) + "&p=" + encodeURIComponent((r.images || [])[0] || "");
 				openRefMenu(td, [
 					{ label: "看大图", fn: () => window.open(url, "_blank") },
-					{ label: "换图（全片生效）", fn: () => chooseRefSource(td, n, r.id, true) },
+					{ label: "换图", fn: () => chooseRefSource(td, n, r.id, true) },
 					{ label: "解绑这个元素", fn: () => { refPost(n, { action: "unbind", id: r.id }).then(() => refreshAfterRefs()).catch((e) => showNote(String((e && e.message) || e))); } },
 					/* 单元级：全片照用，但**这一个单元**不要它（D39） */
 					unit ? {
@@ -4508,7 +4531,7 @@ let FIT_ROOT = '';
 				const refs = ((unit && Array.isArray(unit.refs)) ? unit.refs : []).filter((r) => r.state !== "skip");
 				const mats = ((unit && Array.isArray(unit.materials)) ? unit.materials : []);
 				if (!unit) {
-					td.append(el("div", "ff-ref-ghost", "（没有生成单元，先分组）"));
+					td.append(el("div", "ff-ref-ghost", "先分组"));
 					return td;
 				}
 				const root = n.root || (current() && current().root) || "";
@@ -4517,7 +4540,7 @@ let FIT_ROOT = '';
 					if (r.off) {
 						/* 这个单元明确不用它：删除线浅字，点一下可以恢复 */
 						const g0 = el("div", "ff-ref-ghost ff-ref-off", String(r.name || ""));
-						g0.title = "这个单元不用「" + String(r.name || "") + "」的参考图；点一下恢复";
+						g0.title = "这个单元不用「" + String(r.name || "") + "」参考图";
 						g0.addEventListener("click", (ev) => {
 							ev.stopPropagation();
 							openRefMenu(td, [
@@ -4532,12 +4555,12 @@ let FIT_ROOT = '';
 						const im = el("img");
 						im.src = "/filmflow/refs/file?root=" + encodeURIComponent(root) + "&p=" + encodeURIComponent(imgs[0]);
 						chip.append(im, el("span", undefined, String(r.name || "")));
-						chip.title = String(r.name || "") + (imgs.length > 1 ? "（" + imgs.length + " 张）" : "") + " · 全片生效；点一下换图/解绑";
+						chip.title = String(r.name || "") + (imgs.length > 1 ? "（" + imgs.length + " 张）" : "") + "";
 						chip.addEventListener("click", (ev) => { ev.stopPropagation(); openRefChipMenu(td, n, r, unit); });
 						box.append(chip);
 					} else {
 						const g = el("div", "ff-ref-ghost", String(r.name || ""));
-						g.title = "点一下给「" + String(r.name || "") + "」选图（全片生效）";
+						g.title = "点一下给「" + String(r.name || "") + "」选图";
 						g.addEventListener("click", (ev) => {
 							ev.stopPropagation();
 							chooseRefSource(td, n, r.id, false);
@@ -4549,8 +4572,8 @@ let FIT_ROOT = '';
 				for (const v of ((unit && Array.isArray(unit.voices)) ? unit.voices : [])) {
 					const chip = el("div", "ff-ref-chip ff-ref-voice");
 					chip.append(el("span", "ff-voice-ic", "🎙"), el("span", undefined, String(v.name || "")));
-					chip.title = "@音频" + String(v.n || "") + " 音色参考（" + String(v.name || "") + "）　" + String(v.src || "") + "\n声由用户放在音频节点里，程序自动挂到单元；点一下看怎么换";
-					chip.addEventListener("click", (ev) => { ev.stopPropagation(); showNote("音色参考：" + String(v.src || "") + "（在画布的音频节点里换/删）", "ok"); });
+					chip.title = "@音频" + String(v.n || "") + " 音色参考（" + String(v.name || "") + "）　" + String(v.src || "") + "";
+					chip.addEventListener("click", (ev) => { ev.stopPropagation(); showNote("音色参考：" + String(v.src || "") + "", "ok"); });
 					box.append(chip);
 				}
 				/* 手加素材：编号一律显示，点击可换图 / 从这几镜撤掉 */
@@ -4559,12 +4582,12 @@ let FIT_ROOT = '';
 					const im = el("img");
 					im.src = "/filmflow/refs/file?root=" + encodeURIComponent(root) + "&p=" + encodeURIComponent(m.image);
 					chip.append(im, el("span", undefined, String(m.label || "素材")));
-					chip.title = String(m.label || "") + " · 手加素材（用途写在提示词里）；点一下换图/撤掉";
+					chip.title = String(m.label || "") + "";
 					chip.addEventListener("click", (ev) => { ev.stopPropagation(); openMaterialMenu(td, n, unit, m); });
 					box.append(chip);
 				}
 				const add = el("div", "ff-ref-add", "＋");
-				add.title = "添加素材（本地图片 / 素材库任意项目的图），系统自动标 素材1、素材2…";
+				add.title = "加素材";
 				add.addEventListener("click", (ev) => { ev.stopPropagation(); askMaterial(n, unit); });
 				box.append(add);
 				td.append(box);
@@ -4596,8 +4619,8 @@ let FIT_ROOT = '';
  */
 function openLibrarySave(opts) {
   const o = opts || {};
-  const kinds = ["人物", "场景", "道具"];
-  let kind = "人物";
+  const kinds = ["角色", "场景", "道具"];
+  let kind = "角色";
   const mask = el("div");
   mask.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:99999;display:flex;align-items:center;justify-content:center";
   const box = el("div");
@@ -4620,17 +4643,17 @@ function openLibrarySave(opts) {
   const inputName = el("input");
   inputName.value = String(o.name || "未命名");
   inputName.style.cssText = "padding:6px 8px;border-radius:6px;border:1px solid rgba(255,255,255,.15);background:rgba(255,255,255,.06);color:#eee";
-  inputName.placeholder = "名字（人物名 / 场景名 / 道具名）";
+  inputName.placeholder = "名字";
   box.append(inputName);
   const inputNote = el("input");
-  inputNote.placeholder = "备注（可选）";
+  inputNote.placeholder = "备注";
   inputNote.style.cssText = inputName.style.cssText;
   box.append(inputNote);
   const scope = el("label");
   scope.style.cssText = "display:flex;gap:6px;align-items:center;color:#bbb;font-size:12px";
   const cbAll = el("input");
   cbAll.type = "checkbox";
-  scope.append(cbAll, document.createTextNode("全部成品图（不勾 = 只收预览这张）"));
+  scope.append(cbAll, document.createTextNode("全部成品图"));
   if (!(o.srcs && o.srcs.length > 1)) {
     cbAll.disabled = true;
     cbAll.checked = false;
@@ -4694,7 +4717,7 @@ function openImageNodePicker(n, mode) {
 				const isRefAudio = mode === "refAudio";
 				const isAudio = mode === "audio" || isRefAudio;
 				head.append(el("div", "grow", (isRefAudio
-					? "给「" + String(n.title || "音频节点") + "」加参考音频（生成时当音色参考）"
+					? "给「" + String(n.title || "音频节点") + "」加参考音频"
 					: isAudio
 						? "给「" + String(n.title || "音频节点") + "」放一段成品音频"
 						: (mode === "out" ? "给「" + String(n.title || "图片节点") + "」放一张成品图" : "给「" + String(n.title || "图片节点") + "」加参考图"))));
@@ -4802,7 +4825,7 @@ function openImageNodePicker(n, mode) {
 								area.append(el("div", "row", "全部素材（" + others.length + "）"));
 								area.append(mkGrid(others));
 							}
-							if (!roles.length && !others.length) area.append(el("div", "row", "全库还没有图片，先用「选本地图片…」"));
+							if (!roles.length && !others.length) area.append(el("div", "row", "没有图片"));
 						})
 						.catch((e) => { area.textContent = "素材库打不开：" + String((e && e.message) || e); });
 				});
@@ -4849,7 +4872,7 @@ function openImageNodePicker(n, mode) {
 						(async () => {
 							const made = [];
 							for (const f of files) {
-								if (f.size > 12 * 1024 * 1024) { showNote("这张太大（上限 12MB）：" + f.name); continue; }
+								if (f.size > 12 * 1024 * 1024) { showNote("太大 12MB：" + f.name); continue; }
 								const dataUrl = await new Promise((res, rej) => {
 									const fr = new FileReader();
 									fr.onload = () => res(String(fr.result || ""));
@@ -4907,7 +4930,7 @@ function openImageNodePicker(n, mode) {
 								area.append(el("div", "row", "全部素材（" + others.length + "）"));
 								area.append(mkGrid(others));
 							}
-							if (!roles.length && !others.length) area.append(el("div", "row", "全库还没有图片，先用「选本地图片…」"));
+							if (!roles.length && !others.length) area.append(el("div", "row", "没有图片"));
 						})
 						.catch((e) => { area.textContent = "素材库打不开：" + String((e && e.message) || e); });
 				});
@@ -4922,7 +4945,7 @@ function openImageNodePicker(n, mode) {
 						const wrap = el("div", "ff-refs-panel");
 						const box = el("div", "box");
 						const head = el("div", "row");
-						head.append(el("div", "grow", "素材库 · 元素（agent 提的）绑一次全片生效（" + (j.elements || []).length + " 个）"));
+						head.append(el("div", "grow", "素材库 · 元素（" + (j.elements || []).length + "）"));
 						const bAuto = el("div", "ff-btn", "自动匹配同名图");
 						bAuto.addEventListener("click", () => { refPost(n, { action: "autobind" }).then(() => { wrap.remove(); openRefsPanel(n); }).catch((e) => showNote(String((e && e.message) || e))); });
 						/* 没有「＋ 新元素」：元素只由 agent 提，用户加的是素材（表格里的 ＋） */
@@ -5001,7 +5024,7 @@ function openImageNodePicker(n, mode) {
 							 */
 							promptInfo.source = String((res && res.source) || "human");
 							paint();
-							showNote(res && res.sameAsProgram ? "和程序稿一致，记为草稿（会跟着表格重算）" : "提示词已保存", "ok");
+							showNote(res && res.sameAsProgram ? "已存为草稿" : "提示词已保存", "ok");
 							if (labEl) labEl.textContent = "提示词 · " + ({ program: "草稿", agent: "agent", human: "我改的" }[promptInfo.source] || "未写");
 							closePop();
 						} catch (e) { showNote("保存失败：" + String((e && e.message) || e)); }
@@ -5100,7 +5123,7 @@ function openImageNodePicker(n, mode) {
 				}
 				/* 提示词：已存的优先（用户可能在行详情里改过），没有再按行内容汇总 */
 				const prompt = String((g && g.prompt) || "").trim() || promptOfRow(row);
-				if (!prompt) { showNote("这一行还没内容，先写「画面」再说"); return; }
+				if (!prompt) { showNote("没有内容"); return; }
 				btn.textContent = "提交中…";
 				try {
 					const r = await post("/filmflow/gen", { root: p.root, action: "gen", no, prompt, type: "video" });
@@ -5146,7 +5169,7 @@ function openImageNodePicker(n, mode) {
 				if (trh.querySelector(".ff-tbl-prefs")) {
 					const th0 = trh.querySelector(".ff-tbl-prefs");
 					th0.style.cursor = "pointer";
-					th0.title = "点开素材库：全片元素与绑定（绑一次，全片生效）";
+					th0.title = "素材库";
 					th0.addEventListener("click", (ev) => { ev.stopPropagation(); openRefsPanel(n); });
 				}
 				table.append(thead);
@@ -5365,7 +5388,7 @@ function openImageNodePicker(n, mode) {
 									if (latestA && latestA.id && String(latestA.type) === "video") {
 										const doOp = async (kind) => {
 											const isExtend = kind === "extendAsset";
-											const text = window.prompt(isExtend ? "接着往后生成什么？（一句话）" : "要改什么？（其余保持不变）", "");
+											const text = window.prompt(isExtend ? "续写什么" : "改什么", "");
 											if (!text) return;
 											try {
 												const r = await post("/filmflow/gen", {
@@ -5377,15 +5400,15 @@ function openImageNodePicker(n, mode) {
 													durationSec: isExtend ? 5 : -1,
 												});
 												if (!r || !r.ok) throw new Error((r && r.error) || "提交失败");
-												showNote((isExtend ? "已提交延长" : "已提交编辑") + "（出片后自动排在这一格最右）", "ok");
+												showNote((isExtend ? "已提交延长" : "已提交编辑") + "", "ok");
 												setTimeout(() => { SIG.tree = ""; void load(); }, 1200);
 											} catch (e) { showNote(String((e && e.message) || e)); }
 										};
 										const bc = el("div", "ff-btn ff-asset-op", "编");
-										bc.title = "编辑这条成片（保持其余不变，只改你写的那处）";
+										bc.title = "编辑";
 										bc.addEventListener("click", (ev) => { ev.stopPropagation(); void doOp("editAsset"); });
 										const be = el("div", "ff-btn ff-asset-op", "延");
-										be.title = "延长这条成片（接着往后生成）";
+										be.title = "延长";
 										be.addEventListener("click", (ev) => { ev.stopPropagation(); void doOp("extendAsset"); });
 										const bar = el("div", "ff-asset-ops");
 										bar.append(bc, be);
@@ -5445,10 +5468,10 @@ function openImageNodePicker(n, mode) {
 						dtd.colSpan = Math.max(1, cols.length) + ((editable || genRows) ? 1 : 0) + (genRows ? 2 : 0);
 						const box = el("div", "ff-tbl-detail-box");
 						const labTxt = mergedRow
-							? ("最终提示词（整组 " + uidRow + " 共用 · 只读；要改请点上面参数卡里的「保存提示词」)")
+							? "最终提示词"
 							: (isUnitRow
-								? ("最终提示词（" + uidRow + " = 镜" + (uRow.covers || []).join("/") + "；改了就以改的为准）")
-								: "提示词（由这一行汇总；改了就以改的为准）");
+								? "最终提示词"
+								: "提示词");
 						const lab = el("div", "ff-tbl-detail-lab", labTxt);
 						const ta = el("textarea", "ff-tbl-detail-ta");
 						ta.value = isUnitRow ? (String(uRow.prompt || "") || composeUnitText(uRow.covers || [], rowByNo)) : String((g2 && g2.prompt) || promptOfRow(row) || "");
@@ -5473,7 +5496,7 @@ function openImageNodePicker(n, mode) {
 						 */
 						/* 「删除这一行」放在这里（表格之外的最后一项），表格里不再有 ✕ 那一列 */
 						const bDel = el("div", "ff-btn", "删除这一行");
-						bDel.title = "从分镜表里删掉这一行";
+						bDel.title = "删行";
 						bDel.addEventListener("click", (ev) => {
 							ev.stopPropagation();
 							if (!editable) return;
@@ -5493,7 +5516,7 @@ function openImageNodePicker(n, mode) {
 						const noCell = tr.children[0];
 						if (noCell) {
 								noCell.classList.add("ff-tbl-no");
-								noCell.title = "点一下看/改这一行的提示词";
+								noCell.title = "提示词";
 								noCell.addEventListener("click", (ev) => {
 										ev.stopPropagation();
 										const opening = detail.style.display === "none";
@@ -5515,7 +5538,7 @@ function openImageNodePicker(n, mode) {
 				if (editable) {
 					const foot = el("div", "ff-tbl-add");
 					const addBtn = el("div", "ff-btn", "＋ 加一行");
-					addBtn.title = "在表格末尾加一行（镜号自动接下一个）";
+					addBtn.title = "加一行";
 					addBtn.addEventListener("click", (ev) => {
 						ev.stopPropagation();
 						void tableAddRow(n, cols);
@@ -5529,7 +5552,7 @@ function openImageNodePicker(n, mode) {
 				 * 不然创建节点时随手写的字会看不见（2026-11-03）。
 				 */
 				if (n.leftover) {
-					const lo = el("div", "ff-tbl-leftover", "文件里还没有表格，以下是原文：\n" + String(n.leftover));
+					const lo = el("div", "ff-tbl-leftover", "没有表格\n" + String(n.leftover));
 					lo.style.whiteSpace = "pre-wrap";
 					wrap.append(lo);
 				}
@@ -5596,7 +5619,7 @@ function openImageNodePicker(n, mode) {
 				if (n.pseudo && n.onlyTitle) {
 					/* 名字节点：只显示名字（无描述、无 ＋/✕），但仍然是伪节点 */
 					d.className += " pseudo name-only";
-					d.title = "这一段属于上游节点声明的内容（不是独立节点）";
+					d.title = "只读";
 					d.append(hd);
 					return d;
 				}
@@ -5625,7 +5648,7 @@ function openImageNodePicker(n, mode) {
 				 */
 				if (n.readonly) {
 					bd.classList.add("ro");
-					bd.title = "只读：这一格由 agent 按剧本派生更新，不能手改";
+					bd.title = "只读";
 				}
 				/*
 				 * 2026-10-28：`select` 形态（模型选择节点）——正文位置画一个下拉。
@@ -5711,7 +5734,7 @@ function openImageNodePicker(n, mode) {
 						/* 2026-12-02 用户：「不要有收起功能」—— 正文不再折叠，永远全显示 */
 					} else {
 						bd.className += " empty";
-						bd.textContent = n.src ? "（空 · 点我写）" : "";
+						bd.textContent = n.src ? "空" : "";
 					}
 					/* 画风主体没有源文件，但正文照样要能在这里改（保存走 via:look，宿主整组写回画风列） */
 					if ((n.src || String(n.via || "") === "look") && !hasSections && !n.readonly) {
@@ -5722,7 +5745,7 @@ function openImageNodePicker(n, mode) {
 						bd.title = "双击编辑";
 						bd.addEventListener("click", (ev) => {
 							ev.stopPropagation();
-							/* 空节点（正文框里只有"（空 · 点我写）"占位）单击就进编辑；
+							/* 空节点（正文框里只有"空"占位）单击就进编辑；
 							 * 有内容的单击什么都不做 —— 折叠已经没了，单击不再有"展开"这层含义。 */
 							if (bd.classList.contains("empty")) startEdit(n, bd);
 						});
@@ -5753,7 +5776,7 @@ function openImageNodePicker(n, mode) {
 				if (!n.pseudo && !String(n.title || "").trim()) {
 					d.className += " untitled";
 					tEl.textContent = "";
-					tEl.title = "点我填名字";
+					tEl.title = "填名字";
 				}
 				/*
 				 * 参考资料（2026-11-02 用户）：正文下面列**只读**的文件清单。
@@ -5769,7 +5792,7 @@ function openImageNodePicker(n, mode) {
 						const row = el("div", "ff-refs-it");
 						row.append(el("span", "ff-refs-name", "· " + String(f.path || f.name || "") + kb));
 						const del = el("span", "ff-refs-del", "✕");
-						del.title = "把这份文件从项目的「参考/」里删掉";
+						del.title = "删除";
 						del.addEventListener("click", (ev) => {
 							ev.stopPropagation();
 							askConfirm("把「" + String(f.name || f.path) + "」从项目的「参考/」目录里删掉？", () => removeRefFile(n, f));
@@ -5778,7 +5801,7 @@ function openImageNodePicker(n, mode) {
 						box.append(row);
 					}
 					const pick = el("div", "ff-refs-pick", "＋ 选择文件…");
-					pick.title = "选 Word(.docx) / TXT / Markdown，会复制进项目的「参考/」目录";
+					pick.title = "选文件";
 					pick.addEventListener("click", (ev) => { ev.stopPropagation(); pickRefFiles(n); });
 					box.append(pick);
 					d.append(box);
@@ -5821,14 +5844,14 @@ function openImageNodePicker(n, mode) {
 							&& String(n.template || "") !== "character-module";
 						if (showAdd) {
 							const add = el("button", "ff-op", "＋");
-							add.title = "在这下面新建节点";
+							add.title = "新建节点";
 							add.addEventListener("click", (ev) => { ev.stopPropagation(); openTplMenu(add, n); });
 							ops.append(add);
 						}
 						/* 角色 → 人物卡（2026-11-29：库的单位是主体，不是单张图） */
 						if (String(n.template || "") === "character-module") {
-							const saveCardBtn = el("button", "ff-op", "卡");
-							saveCardBtn.title = "把这个人（图 + 音色 + 文字块）存进全局角色库";
+							const saveCardBtn = el("button", "ff-op", "入库");
+							saveCardBtn.title = "存进角色库";
 							saveCardBtn.addEventListener("click", async (ev) => {
 								ev.stopPropagation();
 								try {
@@ -5847,7 +5870,7 @@ function openImageNodePicker(n, mode) {
 					 * 「＋块」只往文件末尾补一节空标题，具体叫什么、写什么，点进去改。 */
 					if (String(n.template || "") === "character-module") {
 						const addBlk = el("button", "ff-op", "＋块");
-						addBlk.title = "加一个文字块（同一个 md 文件里的 ## 小节）";
+						addBlk.title = "加文字块";
 						addBlk.addEventListener("click", (ev) => {
 							ev.stopPropagation();
 							structure({ type: "appendSection", key: n.key });
@@ -5857,7 +5880,7 @@ function openImageNodePicker(n, mode) {
 					/* 表格节点：看是表格，改要进原文编辑（✎） */
 					if (n.doc && n.doc.kind === "table") {
 						const editTbl = el("button", "ff-op", "✎");
-						editTbl.title = "编辑 markdown 原文（表格按原文渲染）";
+						editTbl.title = "编辑原文";
 						editTbl.addEventListener("click", (ev) => { ev.stopPropagation(); startEdit(n, bd); });
 						ops.append(editTbl);
 					}
@@ -5868,7 +5891,7 @@ function openImageNodePicker(n, mode) {
 					down.title = "同层下移";
 					down.addEventListener("click", (ev) => { ev.stopPropagation(); structure({ type: "move", key: n.key, dir: "down" }); });
 					const del = el("button", "ff-op", "✕");
-					del.title = "删除这个节点（有下游依赖会被拒绝）";
+					del.title = "删除";
 					del.addEventListener("click", (ev) => { ev.stopPropagation(); structure({ type: "delete", key: n.key }); });
 					ops.append(up, down, del);
 					if (!LOCKED) d.append(ops);
@@ -5880,13 +5903,13 @@ function openImageNodePicker(n, mode) {
 						const opsC = el("span", "ff-node-ops");
 						if (String(n.template || "") === "character-module") {
 							const addBlk = el("button", "ff-op", "＋块");
-							addBlk.title = "加一个文字块（卡里 角色.md 的一个 ## 小节）";
+							addBlk.title = "加文字块";
 							addBlk.addEventListener("click", (ev) => { ev.stopPropagation(); structure({ type: "appendSection", key: n.key }); });
 							opsC.append(addBlk);
 						}
 						if (n.cardExtra) {
 							const delC = el("button", "ff-op", "✕");
-							delC.title = "把这个节点从角色卡里删掉";
+							delC.title = "删除";
 							delC.addEventListener("click", (ev) => { ev.stopPropagation(); removeCardExtra(n); });
 							opsC.append(delC);
 						}
@@ -5894,7 +5917,7 @@ function openImageNodePicker(n, mode) {
 					}
 				} else {
 					d.className += " pseudo";
-					d.title = "这一段属于上游节点声明的内容（不是独立节点）";
+					d.title = "只读";
 				}
 				return d;
 			}
@@ -6042,7 +6065,7 @@ function openImageNodePicker(n, mode) {
 					downM.title = "同层下移";
 					downM.addEventListener("click", (ev) => { ev.stopPropagation(); structure({ type: "move", key: n.key, dir: "down" }); });
 					const delM = el("button", "ff-op", "✕");
-					delM.title = "删除这个节点（有下游依赖会被拒绝）";
+					delM.title = "删除";
 					delM.addEventListener("click", (ev) => { ev.stopPropagation(); structure({ type: "delete", key: n.key }); });
 					ops.append(upM, downM, delM);
 					d.append(ops);
@@ -6119,8 +6142,10 @@ function openImageNodePicker(n, mode) {
 					const au = el("audio", "ff-media-audio");
 					au.controls = true;
 					au.preload = "metadata";
-					au.src = "/filmflow/assets?action=file&root=" + encodeURIComponent(n.root || current()?.root || "")
-						+ "&p=" + encodeURIComponent(String(refAuds[0].src || ""));
+					au.src = String(refAuds[0].src || "").startsWith("/")
+						? String(refAuds[0].src)
+						: "/filmflow/assets?action=file&root=" + encodeURIComponent(n.root || current()?.root || "")
+							+ "&p=" + encodeURIComponent(String(refAuds[0].src || ""));
 					au.addEventListener("click", (ev) => ev.stopPropagation());
 					box.className += " hasref";
 					box.append(au, el("div", "ff-media-ref-tag", "参考音频"));
@@ -6142,74 +6167,113 @@ function openImageNodePicker(n, mode) {
 				d.append(box);
 				/*
 				 * 人物卡画布（2026-11-30 用户：要跟正常项目的画布完全一样、全屏）。
-				 * 媒体节点在这一屏只当"看图 / 听音"：生成、提示词、成品图都不给
-				 * （卡里没有"生图"这回事）。换图 / 删图留着 —— 但写的是**这张卡**。
+				 * 2026-12-09 用户：「库里面的角色模块，无论在操作逻辑上还是代码上都要跟画布上的角色模块接近」
+				 * ⇒ 媒体节点上的四个动作、按钮文案、参考清单，跟画布上一模一样
+				 *   （参考图 / 成品图 / 音色 / 参考音频）；只有落点不同 ——
+				 *   这里写的是**这张卡**（/filmflow/library），不是片子的 .ff/media.json。
+				 * 生成 / 提示词 / 模型仍然不给：卡里没有"生图"这回事。
 				 */
 				if (LOCKED) {
 					if (!CARD) return d;
-					const opsC = el("div", "ff-media-refops");
+					const isExtra = !!n.cardExtra;
+					const extraId = isExtra ? String(n.key).replace(/^x:/, "") : "";
+					const reload = async () => { SIG.tree = ""; await load(); };
+					const callCard = async (payload) => {
+						try {
+							await post("/filmflow/library", Object.assign({ id: CARD.id, node: extraId }, payload));
+							await reload();
+						} catch (e) { showNote("没存成：" + String((e && e.message) || e)); }
+					};
+					/* 本地选文件 → base64 直接交给宿主写进卡片目录（不经过项目） */
 					const pickFile = (kind) => {
+						const isAud = kind === "voice" || kind === "voiceRef" || kind === "audio";
 						const inp = el("input");
 						inp.type = "file";
-						inp.accept = kind === "image" ? "image/*" : "audio/*";
-						inp.multiple = kind === "image";
+						inp.accept = isAud ? "audio/*" : "image/*";
+						inp.multiple = !isAud;
 						inp.style.display = "none";
 						document.body.append(inp);
 						inp.addEventListener("change", async () => {
-							try {
-								for (const f of Array.from(inp.files || [])) {
+							for (const f of Array.from(inp.files || [])) {
+								try {
 									const data = await new Promise((res, rej) => {
 										const fr = new FileReader();
 										fr.onload = () => res(String(fr.result || "").split(",")[1] || "");
 										fr.onerror = () => rej(new Error("读文件失败：" + f.name));
 										fr.readAsDataURL(f);
 									});
-									await post("/filmflow/library", { action: "addFile", id: CARD.id, node: n.cardExtra ? String(n.key).replace(/^x:/, "") : "", kind, filename: f.name, data });
-								}
-								SIG.tree = "";
-								await load();
-							} catch (e) { showNote("没存成：" + String((e && e.message) || e)); }
+									await post("/filmflow/library", { action: "addFile", id: CARD.id, node: extraId, kind, filename: f.name, data });
+								} catch (e) { showNote("没存成：" + String((e && e.message) || e)); }
+							}
 							try { inp.remove(); } catch { /* 忽略 */ }
+							await reload();
 						});
 						inp.click();
 					};
+					const opsC = el("div", "ff-media-refops");
 					if (type === "image") {
-						const bAdd = el("button", "ff-media-addimg", refFirst ? "＋ 再加一张" : "＋ 参考图");
-						bAdd.title = "加进这张角色卡（全局角色库），不是加进某部片";
-						bAdd.addEventListener("click", (ev) => { ev.stopPropagation(); pickFile("image"); });
-						opsC.append(bAdd);
+						const bRef = el("button", "ff-media-addimg", refFirst ? "换参考图" : "＋ 参考图");
+						bRef.title = "参考图";
+						bRef.addEventListener("click", (ev) => { ev.stopPropagation(); pickFile("image"); });
+						opsC.append(bRef);
 						if (refFirst && refFirst.file) {
-							const bDel = el("button", "ff-media-addimg", "删这张");
+							const bDel = el("button", "ff-media-addimg", "删参考图");
 							bDel.addEventListener("click", async (ev) => {
 								ev.stopPropagation();
 								if (!confirm("从角色卡里删掉这张参考图？")) return;
-								try {
-									await post("/filmflow/library", { action: "removeFile", id: CARD.id, node: n.cardExtra ? String(n.key).replace(/^x:/, "") : "", file: refFirst.file });
-									SIG.tree = "";
-									await load();
-								} catch (e) { showNote("删不掉：" + String((e && e.message) || e)); }
+								await callCard({ action: "removeFile", kind: "image", file: refFirst.file });
 							});
 							opsC.append(bDel);
 						}
+						/* 成品图：跟画布一样单独一格（参考图是"照着画的"，成品图是"就是这张"） */
+						if (!isExtra) {
+							const bOut = el("button", "ff-media-addimg", last ? "换成品图" : "＋ 成品图");
+							bOut.title = "成品图";
+							bOut.addEventListener("click", (ev) => { ev.stopPropagation(); pickFile("outImage"); });
+							opsC.append(bOut);
+						}
 					} else if (type === "audio") {
-						const bV = el("button", "ff-media-addimg", last ? "换音色" : "＋ 音色");
-						bV.addEventListener("click", (ev) => { ev.stopPropagation(); pickFile("voice"); });
+						const bV = el("button", "ff-media-addimg", last ? (isExtra ? "换音色" : "换成品音频") : (isExtra ? "＋ 音色" : "＋ 上传音频"));
+						bV.addEventListener("click", (ev) => { ev.stopPropagation(); pickFile(isExtra ? "audio" : "voice"); });
 						opsC.append(bV);
-						if (last) {
+						if (!isExtra) {
+							const bR = el("button", "ff-media-addimg", refAuds.length ? "＋ 再加参考音频" : "＋ 参考音频");
+							bR.title = "参考音频";
+							bR.addEventListener("click", (ev) => { ev.stopPropagation(); pickFile("voiceRef"); });
+							opsC.append(bR);
+						} else if (last) {
+							/* 老 extras 节点不是固定成员：留着能清空 */
 							const bDelV = el("button", "ff-media-addimg", "删音色");
 							bDelV.addEventListener("click", async (ev) => {
 								ev.stopPropagation();
-								if (!confirm("删掉这张卡的音色？")) return;
-								try {
-									await post("/filmflow/library", { action: "removeFile", id: CARD.id, node: n.cardExtra ? String(n.key).replace(/^x:/, "") : "", kind: "voice" });
-									SIG.tree = "";
-									await load();
-								} catch (e) { showNote("删不掉：" + String((e && e.message) || e)); }
+								if (!confirm("删掉这段音色？")) return;
+								await callCard({ action: "removeFile", kind: "audio" });
 							});
 							opsC.append(bDelV);
 						}
 					}
 					if (opsC.children.length) d.append(opsC);
+					/* 参考音频清单：跟画布音频节点一样一行一条，能单独删 */
+					if (type === "audio" && !isExtra && refAuds.length) {
+						const list = el("div", "ff-media-reflist");
+						for (const it of refAuds) {
+							const row = el("div", "ff-media-refrow");
+							const au = el("audio", "ff-media-audio sm");
+							au.controls = true;
+							au.preload = "metadata";
+							au.src = String(it.src || "");
+							au.addEventListener("click", (ev) => ev.stopPropagation());
+							const del = el("button", "ff-media-addimg", "✕");
+							del.title = "删掉";
+							del.addEventListener("click", async (ev) => {
+								ev.stopPropagation();
+								await callCard({ action: "removeFile", kind: "voiceRef", file: it.file });
+							});
+							row.append(au, del);
+							list.append(row);
+						}
+						d.append(list);
+					}
 					return d;
 				}
 
@@ -6222,7 +6286,7 @@ function openImageNodePicker(n, mode) {
 				if (type === "image" && !inGrid) {
 					const opsImg = el("div", "ff-media-refops");
 					const bAddImg = el("button", "ff-media-addimg", refFirst ? "换参考图" : "＋ 参考图");
-					bAddImg.title = "生图的**输入**：会随生成请求一起发给模型（本地图片 / 素材库任意项目的图）";
+					bAddImg.title = "参考图";
 					bAddImg.addEventListener("click", (ev) => {
 						ev.stopPropagation();
 						openImageNodePicker(n, "ref");
@@ -6242,7 +6306,7 @@ function openImageNodePicker(n, mode) {
 					}
 					/* 成品图（2026-11-13）：已经做好的一张图，直接当这个节点的成片，不经过生成 */
 					const bOutImg = el("button", "ff-media-addimg", last ? "换成品图" : "＋ 成品图");
-					bOutImg.title = "把一张**已经做好的图**放进这个节点当成品（不生成、不花额度）";
+					bOutImg.title = "成品图";
 					bOutImg.addEventListener("click", (ev) => {
 						ev.stopPropagation();
 						openImageNodePicker(n, "out");
@@ -6260,11 +6324,11 @@ function openImageNodePicker(n, mode) {
 					const opsA = el("div", "ff-media-refops");
 					const hasA = !!(last && last.src);
 					const bOut = el("button", "ff-media-addimg", hasA ? "换成品音频" : "＋ 上传音频");
-					bOut.title = "把一段**已经做好的音频**放进这个节点当成品（不上传模型、不花钱）";
+					bOut.title = "成品音频";
 					bOut.addEventListener("click", (ev) => { ev.stopPropagation(); openImageNodePicker(n, "audio"); });
 					opsA.append(bOut);
 					const bRef = el("button", "ff-media-addimg", refAuds.length ? "＋ 再加参考音频" : "＋ 参考音频");
-					bRef.title = "生成音频的**输入**：会用这段音频的音色去念提示词（随请求发给模型）";
+					bRef.title = "参考音频";
 					bRef.addEventListener("click", (ev) => { ev.stopPropagation(); openImageNodePicker(n, "refAudio"); });
 					opsA.append(bRef);
 					d.append(opsA);
@@ -6279,7 +6343,7 @@ function openImageNodePicker(n, mode) {
 							au.src = "/filmflow/assets?action=file&root=" + encodeURIComponent(n.root || current()?.root || "")
 								+ "&p=" + encodeURIComponent(String(it.src || ""));
 							const del = el("button", "ff-media-addimg", "✕");
-							del.title = "从参考音频里去掉这一段";
+							del.title = "删掉";
 							del.addEventListener("click", async (ev) => {
 								ev.stopPropagation();
 								const keep = refAuds.filter((x) => String(x.src) !== String(it.src)).map((x) => String(x.src));
@@ -6339,7 +6403,7 @@ function openImageNodePicker(n, mode) {
 						for (const src of (lr.images || []).slice(0, 3)) {
 							const im = el("img", "ff-lookref-img");
 							im.src = "/filmflow/refs/file?root=" + encodeURIComponent(n.root || current()?.root || "") + "&p=" + encodeURIComponent(src);
-							im.title = "生图时会把它当风格参考一起发出去";
+							im.title = "风格参考";
 							row.append(im);
 						}
 						d.append(row);
@@ -6484,7 +6548,7 @@ function openImageNodePicker(n, mode) {
 					/* ⑤ 圆形生成按钮（**不带任何额度标识**） */
 					const go = el("button", "ff-media-go", busy ? "…" : "↑");
 					const canGen = Object.keys(cap).length > 0;
-					go.title = busy ? "正在生成（点了取消）" : (canGen ? "生成" : (type === "audio" ? "音频生成暂未接入" : "没有可用模型"));
+					go.title = busy ? "生成中" : (canGen ? "生成" : (type === "audio" ? "音频生成暂未接入" : "没有可用模型"));
 					go.disabled = !canGen && !busy;
 					go.addEventListener("click", async (ev) => {
 						ev.stopPropagation();
@@ -6552,7 +6616,7 @@ function openImageNodePicker(n, mode) {
 					box.textContent = "";
 					if (!save || text === String(n.fileText || n.text || "")) {
 						box.className = prevClass || "ff-node-bd";
-						box.textContent = plainPreview(n.text) || (n.src ? "（空 · 点我写）" : "");
+						box.textContent = plainPreview(n.text) || (n.src ? "空" : "");
 						if (!String(n.text || "").trim()) box.className += " empty";
 						return;
 					}
@@ -6574,7 +6638,7 @@ function openImageNodePicker(n, mode) {
 							text,
 						});
 					box.className = prevClass || "ff-node-bd";
-						box.textContent = plainPreview(text) || "（空 · 点我写）";
+						box.textContent = plainPreview(text) || "空";
 						SIG.tree = "";   // 让指纹失效，下一次 load() 会重画
 						await load();
 					} catch (e) {
@@ -6691,11 +6755,10 @@ function openImageNodePicker(n, mode) {
 			}
 
 			/**
-			 * 从角色库取一个角色（2026-12-09 用户：「直接使用角色库里面的某个角色」）。
-			 * 语义 = **复制一份进这部片**：文字块 + 参考图 + 音色都落到片目录，
-			 * 之后片里改它不影响全局卡。宿主路由：POST /filmflow/library {action:"use"}。
+			 * 从角色库取角色（2026-12-09）：选一张卡，复制一份进这部片。
+			 * 弹在 ＋ 按钮旁边（不要居中），列表只有缩略图 + 名字，不放说明文字。
 			 */
-			async function openCardPicker(parent) {
+			async function openCardPicker(parent, anchor) {
 				closeLayer(".ff-tpl");
 				let items = [];
 				try {
@@ -6704,14 +6767,21 @@ function openImageNodePicker(n, mode) {
 				} catch { items = []; }
 
 				const layer = el("div", "ff-tpl");
-				layer.append(el("div", "ff-tpl-hd", items.length ? "从角色库取角色（复制一份进这部片）" : "角色库还是空的"));
+				layer.append(el("div", "ff-tpl-hd", "角色库"));
 				const box = el("div", "ff-tpl-list");
 				layer.append(box);
 
 				for (const c of items) {
-					const nImg = (c.images || []).length;
-					const b = el("button", "ff-tpl-it", (nImg ? "🖼 " : "") + String(c.name || c.id));
-					b.title = "参考图 " + nImg + " 张 · " + (c.voice ? "有音色" : "无音色") + "　（点一下复制进这部片）";
+					const b = el("button", "ff-tpl-it ff-cardpick");
+					const im = (c.images || [])[0];
+					if (im && im.file) {
+						const img = el("img", "ff-cardpick-im");
+						img.src = "/filmflow/library?action=file&id=" + encodeURIComponent(c.id) + "&f=" + encodeURIComponent(String(im.file));
+						img.loading = "lazy";
+						img.alt = "";
+						b.append(img);
+					}
+					b.append(el("span", null, String(c.name || c.id)));
 					b.addEventListener("click", async (ev) => {
 						ev.stopPropagation();
 						closeLayer(".ff-tpl");
@@ -6724,12 +6794,21 @@ function openImageNodePicker(n, mode) {
 					});
 					box.append(b);
 				}
-				if (!items.length) {
-					box.append(el("div", "ff-tpl-empty", "先在别处把角色存进角色库（角色节点上的「存进角色库」）"));
-				}
+				if (!items.length) box.append(el("div", "ff-tpl-empty", "角色库是空的"));
 
-				layer.style.left = Math.max(8, Math.round(window.innerWidth / 2 - 150)) + "px";
-				layer.style.top = Math.max(8, Math.round(window.innerHeight / 2 - 160)) + "px";
+				/* 贴 ＋ 按钮（取不到尺寸就退回父节点），跟模板菜单同一套定位 */
+				let r = anchor && anchor.getBoundingClientRect ? anchor.getBoundingClientRect() : null;
+				if (!r || !r.width || !r.height) {
+					const host = anchor && anchor.closest ? anchor.closest(".ff-node") : null;
+					r = host ? host.getBoundingClientRect() : null;
+				}
+				if (r) {
+					layer.style.left = Math.max(8, Math.min(r.right + 6, window.innerWidth - 230)) + "px";
+					layer.style.top = Math.max(8, Math.min(r.top, window.innerHeight - 120)) + "px";
+				} else {
+					layer.style.left = Math.max(8, window.innerWidth - 240) + "px";
+					layer.style.top = "64px";
+				}
 				document.body.append(layer);
 				setTimeout(() => {
 					const close = (ev) => {
@@ -6804,7 +6883,7 @@ function openImageNodePicker(n, mode) {
 				 * 这里不弹表单：节点由 agent 写，人只负责说需求。
 				 */
 				const custom = el("button", "ff-tpl-it ff-tpl-custom", "✎ 自定义节点…");
-				custom.title = "让 agent 帮你设计一个新节点（会存进模板库）";
+				custom.title = "自定义节点";
 				custom.addEventListener("click", (ev) => {
 					ev.stopPropagation();
 					closeLayer(".ff-tpl");
@@ -6828,11 +6907,11 @@ function openImageNodePicker(n, mode) {
 				 * 取卡 = 复制一份进这部片（文字块 + 参考图 + 音色），见宿主 /filmflow/library action=use。
 				 */
 				if (parentTpl === "character") {
-					const fromLib = el("button", "ff-tpl-it", "⧉ 从角色库取…");
-					fromLib.title = "把角色库里的一张角色卡整个复制进这部片（文字块 + 参考图 + 音色）";
+					const fromLib = el("button", "ff-tpl-it", "从角色库取…");
+					fromLib.title = "从角色库取";
 					fromLib.addEventListener("click", (ev) => {
 						ev.stopPropagation();
-						void openCardPicker(parent);
+						void openCardPicker(parent, anchor);
 					});
 					menu.append(fromLib);
 				}
@@ -6856,9 +6935,9 @@ function openImageNodePicker(n, mode) {
 						/* 用画布显示的那部（current），不用 S.current —— 切换项目时有延迟 */
 						const cur = (() => { try { return current(); } catch { return null; } })() || {};
 						const on = cur.clip === true;
-						const b = el("button", "ff-tpl-it", on ? "✓ 剪辑节点（已开，点一下关掉）" : "▤ 剪辑节点（时间轴）");
+						const b = el("button", "ff-tpl-it", on ? "✓ 剪辑节点" : "剪辑节点");
 						b.title = on
-							? "关掉这个片的剪辑节点（轨道数据不删，随时能开回来）"
+							? "关闭剪辑节点"
 							: "在分镜脚本后面建一块剪辑区：导入分镜 → 排轨道 → 出片 → 导 EDL";
 						b.addEventListener("click", (ev) => {
 							ev.stopPropagation();
@@ -6874,7 +6953,7 @@ function openImageNodePicker(n, mode) {
 					for (const t of hit) {
 						/* 人物 ＋ 里的第一条读作「新建人物」，跟旁边「从角色库取…」正好是一对 */
 						const label = parentTpl === "character" && String(t.id) === "character-module"
-							? "＋ 新建人物（空标题）"
+							? "新建角色"
 							: ((t.kind === "media" ? (t.mediaType === "video" ? "🎬 " : t.mediaType === "audio" ? "🔊 " : "🖼 ") : "") + (t.title || t.id));
 						const b = el("button", "ff-tpl-it", label);
 						if (t.note) b.title = t.note;
@@ -6964,7 +7043,7 @@ function openImageNodePicker(n, mode) {
 					 *
 					 * 宿主有护栏：**被别的节点依赖时不许删**（删了下游的依据就悬空了）。
 					 * 但护栏拒绝时，界面原来只在顶栏挤一行小字，用户只会觉得"删不掉"。
-					 * ⇒ 第一次删被拒 → 再弹一次"强制删除（同时断开依赖）"，让人明确选择。
+					 * ⇒ 第一次删被拒 → 再弹一次"强制删除"，让人明确选择。
 					 */
 					askConfirm("删掉「" + label + "」？有下游依赖时会被拒绝。", async () => {
 						const r = await runStructure({ type: "delete", key: op.key });
@@ -7795,7 +7874,7 @@ function openImageNodePicker(n, mode) {
 				if (!p) {
 					world.innerHTML = "";
 					try { meta.textContent = ""; } catch { /* 忽略 */ }
-					const z = el("div", "ff-empty", "还没有片子。\n在 " + (S && S.roots || []).join("、") + " 下建一部，再点刷新。");
+					const z = el("div", "ff-empty", "还没有片子");
 					z.style.whiteSpace = "pre-wrap";
 					world.append(z);
 					return;
@@ -7913,7 +7992,7 @@ function openImageNodePicker(n, mode) {
 				cardRenameInput.value = String(n.title || "");
 				cardMeta.textContent = c.src
 					? c.src + (c.line ? "　第 " + c.line + " 行" : "")
-					: "（无源文件 · 这个节点没有正文可写）";
+					: "无正文";
 				// 卡片里不再有「作用」输入框（用户要求：不要二级标签）
 				cardFields.innerHTML = "";
 				const isItem = !!(c.doc && c.doc.kind === "item" && Array.isArray(c.doc.fields));
@@ -8032,7 +8111,7 @@ function openImageNodePicker(n, mode) {
 			 * 现在：按钮就地变「刷新中…」→「已刷新」（失败「刷新失败」），
 			 * 同时把撤销/重做状态也刷新；按住 Shift 点 = 顺便重新适配视图。
 			 */
-			btnReload.title = "重新读一次状态（Shift 点 = 顺便重新适配视图）";
+			btnReload.title = "刷新";
 			btnReload.addEventListener("click", async (ev) => {
 				if (btnReload.dataset.busy === "1") return;
 				btnReload.dataset.busy = "1";
@@ -8104,7 +8183,8 @@ function openImageNodePicker(n, mode) {
 					if (!j || !j.ok) return;
 					if (j.rev === lastRev) return;   // 没变：一个字节都不拉
 					lastRev = j.rev;
-					S = await withCard(await fetchState());
+					/* fresh：宿主可能正在后台重建、先给旧值 —— 那样画布会停在旧样子且不再重试 */
+					S = await withCard(await fetchState(true));
 					draw();
 				} catch { /* 读不到就下一轮再试 */ } finally { polling = false; }
 			}, 2500);
@@ -8117,7 +8197,7 @@ function openImageNodePicker(n, mode) {
 				fetch("/filmflow/rev", { headers: { accept: "application/json" } })
 					.then((r) => r.json()).then((j) => { if (j && j.ok) lastRev = j.rev; })
 					.catch(() => { /* 忽略 */ });
-				fetchState().then((s) => withCard(s)).then((s) => { S = s; draw(); }).catch(() => { /* 忽略 */ });
+				fetchState(true).then((s) => withCard(s)).then((s) => { S = s; draw(); }).catch(() => { /* 忽略 */ });
 			};
 			/*
 			 * 挂上就画第一遍。
@@ -8829,7 +8909,7 @@ function openImageNodePicker(n, mode) {
 			}
 			// 有 id 但读不到记录（可能刚被清理）：也给一行。
 			if (!record) {
-				return h("div", { className: "ff-tool-note" }, "✎ 提案 " + id + "（读不到详情，可能已被处理）");
+				return h("div", { className: "ff-tool-note" }, "✎ 提案 " + id + "读不到详情");
 			}
 
 			const finished = state === "done" || state === "rejected";
@@ -9050,12 +9130,12 @@ function openImageNodePicker(n, mode) {
 					}, h(BooksIcon)),
 					h("button", {
 						className: "ff-rail-btn" + (screen === "assets" ? " on" : ""),
-						title: "素材库（按项目分文件夹）",
+						title: "素材库",
 						onClick: () => setScreen("assets"),
 					}, h(GalleryIcon)),
 					h("button", {
 						className: "ff-rail-btn" + (screen === "library" ? " on" : ""),
-						title: "节点库（所有节点模板 + 用法）",
+						title: "节点库",
 						onClick: () => setScreen("library"),
 					}, h(GridIcon)),
 					h("div", { className: "ff-rail-sp" }),
@@ -9162,7 +9242,7 @@ function openImageNodePicker(n, mode) {
 				if (!name) { setMsg("读不到目录名，没法删"); return; }
 				const ok = confirm("把「" + (p.title || name) + "」移到回收站？\n"
 					+ "目录：" + p.root + "\n\n"
-					+ "不是永久删除：会挪到同级的 _已删除 文件夹里，想找回直接挪回去就行。");
+					+ "移到 _已删除，可找回");
 				if (!ok) return;
 				const t0 = Date.now();
 				setDeletingRoot(String(p.root || ""));
@@ -9272,7 +9352,7 @@ function openImageNodePicker(n, mode) {
 					},
 					h("span", {
 						className: "ff-proj-del" + (deletingRoot === p.root ? " busy" : ""),
-						title: "移到回收站（同级 _已删除，可找回）",
+						title: "移到 _已删除",
 						onClick: (ev) => {
 							ev.stopPropagation();
 							if (deletingRoot) return;   // 正在挪别的片：别让两次删除交叉
@@ -9294,9 +9374,7 @@ function openImageNodePicker(n, mode) {
 								? h("span", { className: "warn" }, p.pendingProposals + " 条待确认")
 								: null),
 						h("div", { className: "p" }, p.root)))),
-				projects.length ? null : h("div", { className: "ff-proj-empty" },
-					"片库里还没有片子。\n在 " + String((state && state.roots) || []).replace(/,/g, "、")
-					+ " 下面建一部（带 .film/project.json），这里就会出现。"));
+				projects.length ? null : h("div", { className: "ff-proj-empty" }, "片库是空的"));
 		}
 
 		/**
@@ -9823,7 +9901,10 @@ function openImageNodePicker(n, mode) {
 			 *   有些调用点（画布行、生成记录）没带 root，这里统一回落：调用点 → 当前项目 → state.current。
 			 */
 			const viewerRoot = String(v.root || (typeof current === "function" && current() && current().root) || (typeof S !== "undefined" && S && S.current) || "");
-			const url = "/filmflow/assets?action=file&root=" + encodeURIComponent(viewerRoot) + "&p=" + encodeURIComponent(it.src);
+			/* "/" 开头的 src 是**已经成形的 URL**（库里的卡片文件、参考目录的直链），别再去套 assets 路由 */
+			const url = String(it.src || "").startsWith("/")
+				? String(it.src)
+				: "/filmflow/assets?action=file&root=" + encodeURIComponent(viewerRoot) + "&p=" + encodeURIComponent(it.src);
 			const close = () => openViewer(null);
 			return h("div", { className: "ff-viewer", onClick: close },
 				typ === "image" ? h("img", { src: url, onClick: (e) => e.stopPropagation() }) : null,
@@ -10003,7 +10084,7 @@ function openImageNodePicker(n, mode) {
 					.catch((e) => setErr(String((e && e.message) || e)));
 			};
 			const setRoleOf = async (it) => {
-				const nm = await askText("素材角色 · 角色名", "例如：唐老板 / 警察（留空=移出角色库）", String((it.role && it.role.name) || ""));
+				const nm = await askText("素材角色 · 角色名", "名字", String((it.role && it.role.name) || ""));
 				if (nm === null) return;
 				post("/filmflow/assets", { action: "role", root: ROOTOF(it), id: it.id, name: nm })
 					.then(reload)
@@ -10127,7 +10208,7 @@ function openImageNodePicker(n, mode) {
 					? h("div", { className: "ff-assets-grid" },
 						shown.length ? shown.map((it) => card(it, true))
 							: h("div", { className: "ff-media-empty", style: { gridColumn: "1/-1", margin: "auto" } },
-								"素材角色还是空的：在任意素材上点「设为角色」并起个名字，绑参考图时就能直接选"))
+								"还没有角色"))
 					: !folder
 						? h("div", { className: "ff-folder-grid" },
 							folders.length ? folders.map((f) => h("div", {
@@ -10275,7 +10356,7 @@ function openImageNodePicker(n, mode) {
 					h("span", { style: { flex: 1 } }),
 					h("div", { className: "ff-btn", onClick: () => setScreen(ENTERED ? "work" : "menu") }, ENTERED ? "回画布" : "返回片库")),
 				h("div", { className: "ff-set-body" },
-					h("div", { className: "ff-set-hd" }, "Agent 设置（DeepSeek）"),
+					h("div", { className: "ff-set-hd" }, "Agent 设置"),
 					field("API Key", key, setKey, "sk-…"),
 					field("Base URL", baseURL, setBaseURL, "https://api.deepseek.com/anthropic"),
 					field("模型名", model, setModel, "deepseek-flash"),
@@ -10286,18 +10367,18 @@ function openImageNodePicker(n, mode) {
 					h("div", { className: "ff-set-hint" }, "改完重启片场生效"),
 
 					h("div", { className: "ff-set-hr" }),
-					h("div", { className: "ff-set-hd" }, "AIGC 设置（火山引擎）"),
+					h("div", { className: "ff-set-hd" }, "AIGC 设置"),
 					h("div", { className: "ff-set-sub" },
-						"视频 / 图片走方舟（Seedance / Seedream），音频走豆包语音。只接火山，不配别的厂商。"),
+						"只接火山"),
 					field("方舟 API Key", ark, setArk, "ark-…"),
-					field("豆包语音 API Key（可选）", speech, setSpeech, "音频生成用；没有就留空"),
+					field("豆包语音 Key", speech, setSpeech, ""),
 					h("div", { className: "ff-set-actions" },
 						h("button", { className: "ff-btn p", disabled: aigcSaving, onClick: () => saveAigc("") }, aigcSaving ? "保存中…" : "保存"),
 						h("button", { className: "ff-btn", disabled: aigcSaving, onClick: () => saveAigc("Ark") }, "清除方舟"),
 						h("button", { className: "ff-btn", disabled: aigcSaving, onClick: () => saveAigc("Speech") }, "清除语音")),
 					aigcMsg ? h("div", { className: "ff-set-msg" }, aigcMsg) : null,
 					h("div", { className: "ff-set-hint" },
-						"这两把是生成时现读的，保存后不用重启。方舟 key 在火山控制台「方舟 → API Key」；豆包语音 key 在「语音技术」控制台，两把不是同一个。")));
+						"")));
 		}
 		/** 节点库分类（和宿主 filmflow_templates 的 tag 规则保持一致）。 */
 		function libCat(t) {
@@ -10305,7 +10386,7 @@ function openImageNodePicker(n, mode) {
 			if (t && t.kind === "media") return "媒体";
 			if (/-model$/.test(String((t && t.id) || ""))) return "模型";
 			if (["facts", "script", "storyboard", "audio-prompt", "video-prompt", "video-gen", "blank"].includes(id)) return "流程";
-			if (/^(character|identity|personality|appearance|costume)/.test(id)) return "人物";
+			if (/^(character|identity|personality|appearance|costume)/.test(id)) return "角色";
 			if (/^(worldview|cognition|timeline|scene|props)$/.test(id)) return "世界";
 			if (/^(visual|art-style|color|lighting|camera|aspect)$/.test(id)) return "视觉";
 			if (/^(scifi-setting|theme-image|factions|power-system|comedy-beat)$/.test(id)) return "类型";
@@ -10393,7 +10474,7 @@ function openImageNodePicker(n, mode) {
 			const packs = (data && data.packs) || [];
 			const ql = q.trim().toLowerCase();
 			const hit = (t) => !ql || [t.title, t.id, t.note, t.doctrine].some((s) => String(s || "").toLowerCase().indexOf(ql) >= 0);
-			const cats = ["全部", "流程", "人物", "世界", "视觉", "类型", "剧集", "广告", "纪录片", "MV", "企业", "风格", "模型", "媒体", "其它"];
+			const cats = ["全部", "流程", "角色", "世界", "视觉", "类型", "剧集", "广告", "纪录片", "MV", "企业", "风格", "模型", "媒体", "其它"];
 			const shown = tpls.filter((t) => (cat === "全部" || libCat(t) === cat) && hit(t));
 
 			const groups = [];

@@ -954,7 +954,7 @@ function migrateCharacterToTop(root) {
         i--;
         const at = Math.max(0, decl.stages.indexOf(topAncestor) + 1);
         decl.stages.splice(at, 0, n);
-        touched.push(String(n.title || n.key || '人物'));
+        touched.push(String(n.title || n.key || '角色'));
         continue;
       }
       if (Array.isArray(n.children)) walk(n.children, topAncestor || n);
@@ -6855,6 +6855,121 @@ function imageNodeKeysOf(idx, subjectKey) {
   return out;
 }
 
+/**
+ * 2026-12-09 用户：画布上「人物 ＋」应该有两个选项 —— 新建人物 / 直接取角色库里的某个角色。
+ *
+ * 取卡 = **复制一份进这部片**：文字块（角色.md）、参考图、音色都落到片目录。
+ * 不引用全局卡：片里的角色是这一部片的设定，改了不该污染卡；卡是模板，
+ * 片里改完想回存，画布上还有「存进角色库」。
+ *
+ * @param root 片子根
+ * @param cardId 卡 id（listCards 的 id）
+ * @param atKey 父节点 key（不给就取片里第一个「人物」容器）
+ */
+function useCardInProject(root, cardId, atKey) {
+  const card = (listCards().items || []).find((x) => String(x.id) === String(cardId));
+  if (!card) throw new Error('角色库里没有这张卡：' + cardId);
+  const name = String(card.name || '').trim();
+  if (!name) throw new Error('这张卡没有名字，取不出来');
+
+  /* ① 父容器 */
+  const idx0 = nodeIndexOf(root);
+  let parentKey = String(atKey || '');
+  if (parentKey && !idx0.has(parentKey)) parentKey = '';
+  if (!parentKey) {
+    for (const [k, v] of idx0) if (String(v.template || '') === 'character') { parentKey = String(k); break; }
+  }
+  if (!parentKey) throw new Error('这部片里还没有「人物」容器');
+
+  /* ② 建角色模块（标题 = 卡名） */
+  const r = structureOp(root, { type: 'add', at: parentKey, template: 'character-module', title: name, by: 'user', why: '从角色库取用「' + name + '」' });
+  const key = String(r.key || '');
+  if (!key) throw new Error('角色模块建不出来');
+
+  /* ③ 正文：卡的 md 结构和角色模块同构（## 文字块），只换第一行标题 */
+  const mdRel = Array.isArray(r.md) ? String(r.md[0] || '') : (typeof r.md === 'string' ? r.md : '');
+  const cardText = String(card.text || '');
+  if (mdRel && cardText.trim()) {
+    const abs = join(root, mdRel);
+    try { if (existsSync(abs)) copyFileSync(abs, abs + '.bak'); } catch { /* 备份失败不拦 */ }
+    writeFileSync(abs, cardText.replace(/^#[^\n]*\n?/, '# ' + name + '\n'), 'utf8');
+  }
+
+  /* ④ 图 / 音色：复制进 素材/，登记到 media.json */
+  const all = readMediaNodes(root);
+  const idx1 = nodeIndexOf(root);
+  const kids = Array.isArray(r.children) ? r.children.map(String) : [];
+  const imgKey = kids.find((k) => String((idx1.get(k) || {}).template || '') === 'media-image') || '';
+  const audKey = kids.find((k) => String((idx1.get(k) || {}).template || '') === 'media-audio') || '';
+  const matDir = join(root, '素材');
+  try { mkdirSync(matDir, { recursive: true }); } catch { /* 已存在 */ }
+  const relOf = (abs) => relative(root, abs).split('\\').join('/');
+  const now = new Date().toISOString();
+  const uniq = (base) => {
+    let dest = join(matDir, base);
+    for (let i = 2; existsSync(dest); i++) {
+      const ext = extname(base);
+      dest = join(matDir, base.slice(0, base.length - ext.length) + '-' + i + ext);
+    }
+    return dest;
+  };
+
+  const copied = [];
+  for (const im of (Array.isArray(card.images) ? card.images : [])) {
+    const srcAbs = cardFilePath(card.id, String((im && im.file) || ''));
+    if (!srcAbs || !existsSync(srcAbs)) continue;
+    const dest = uniq(name + '-参考图' + (copied.length ? '-' + (copied.length + 1) : '') + (extname(srcAbs) || '.png'));
+    copyFileSync(srcAbs, dest);
+    copied.push(relOf(dest));
+  }
+  /* 成品图（卡的 outImage）= 图片节点的 latest；参考图 = images[]。两边都搬，画布才对得上 */
+  let outRel = '';
+  if (card.outImage && card.outImage.file) {
+    const srcAbs = cardFilePath(card.id, String(card.outImage.file));
+    if (srcAbs && existsSync(srcAbs)) {
+      const dest = uniq(name + '-成品图' + (extname(srcAbs) || '.png'));
+      copyFileSync(srcAbs, dest);
+      outRel = relOf(dest);
+    }
+  }
+  if (imgKey && (copied.length || outRel)) {
+    const rec = all[imgKey] && typeof all[imgKey] === 'object' ? all[imgKey] : {};
+    if (copied.length) rec.images = copied.map((src, i) => ({ id: 'i' + (i + 1), src, by: 'user', at: now }));
+    if (outRel) rec.latest = { src: outRel, type: 'image', by: 'user', manual: true, at: now };
+    all[imgKey] = rec;
+  }
+
+  let voiceRel = '';
+  if (card.voice && card.voice.file) {
+    const srcAbs = cardFilePath(card.id, String(card.voice.file));
+    if (srcAbs && existsSync(srcAbs)) {
+      const dest = uniq(name + '-音色' + (extname(srcAbs) || '.mp3'));
+      copyFileSync(srcAbs, dest);
+      voiceRel = relOf(dest);
+    }
+  }
+  /* 参考音频（卡的 voiceRefs）= 音频节点的 media.refAudios */
+  const refAuds = [];
+  for (const r of (Array.isArray(card.voiceRefs) ? card.voiceRefs : [])) {
+    const srcAbs = cardFilePath(card.id, String((r && r.file) || ''));
+    if (!srcAbs || !existsSync(srcAbs)) continue;
+    const dest = uniq(name + '-参考音频' + (refAuds.length ? '-' + (refAuds.length + 1) : '') + (extname(srcAbs) || '.mp3'));
+    copyFileSync(srcAbs, dest);
+    refAuds.push(relOf(dest));
+  }
+  if (audKey && (voiceRel || refAuds.length)) {
+    const rec = all[audKey] && typeof all[audKey] === 'object' ? all[audKey] : {};
+    if (voiceRel) rec.latest = { src: voiceRel, type: 'audio', by: 'user', manual: true, at: now };
+    if (refAuds.length) rec.media = { ...(rec.media || {}), refAudios: refAuds };
+    all[audKey] = rec;
+  }
+  if (copied.length || outRel || voiceRel || refAuds.length) writeMediaNodes(root, all);
+  clearProjectCache();
+  try { syncRefsFromNodes(root); } catch { /* 元素同步失败不影响取卡 */ }
+  return { ok: true, key, title: name, images: copied.length + (outRel ? 1 : 0), voice: !!voiceRel, voiceRefs: refAuds.length, md: mdRel };
+}
+
+
 function voicesForRefs(root, refList) {
   const out = [];
   for (const el of refList || []) {
@@ -7037,7 +7152,7 @@ function syncRefsFromNodes(root) {
    *   而元素库里没有同名元素 ⇒ 就地补一条，并绑定这些图。
    */
   try {
-    const KIND_BY_PARENT = { 人物: 'person', 场景: 'scene', 道具: 'prop', 画风: 'look' };
+    const KIND_BY_PARENT = { 角色: 'person', 人物: 'person', 场景: 'scene', 道具: 'prop', 画风: 'look' };
     const parentOf = new Map();
     const walkIdx = (stages) => {
       const rec = (list) => {
@@ -7835,7 +7950,7 @@ function looksLikeSoundOrText(name) {
  * @returns {string[]} 给回执/报告用的几行文本
  */
 function refAuditLines(root) {
-  const KIND_CN = { person: '人物', scene: '场景', prop: '道具', look: '画风' };
+  const KIND_CN = { person: '角色', scene: '场景', prop: '道具', look: '画风' };
   const refsNow = readRefs(root);
   const need = [];
   const spare = [];
@@ -8615,7 +8730,7 @@ function ensureImageNodes(root) {
   let made = 0;
   const refs = cachedRefs(root);
   const idx = nodeIndexOf(root);
-  const CONTAINER = { person: { tpl: 'character', title: '人物' }, scene: { tpl: 'scene', title: '场景' }, prop: { tpl: 'props', title: '道具' }, look: { tpl: 'look', title: '画风' } };
+  const CONTAINER = { person: { tpl: 'character', title: '角色' }, scene: { tpl: 'scene', title: '场景' }, prop: { tpl: 'props', title: '道具' }, look: { tpl: 'look', title: '画风' } };
   const ONE = { person: 'character-module', scene: 'scene-one', prop: 'prop-one', look: 'look-one' };
   const findKey = (map, title) => {
     for (const [k, v] of map) if (String(v.title || '').trim() === title) return k;
@@ -13343,13 +13458,32 @@ function migrateProjectOnce(root) {
         files += 1;
       } catch { /* 没有就算了 */ }
     };
+    /*
+     * 2026-12-09 用户：「画布反应速度非常慢，让 Agent 改了好几个东西后好一阵子才反应过来」。
+     * 根因：指纹只混了 `工艺/` **第一层**文件 —— 角色模块的正文在 `工艺/人物/<名字>/角色.md`
+     * （以及 `剧本/`、`设定/` 下的正文），改了它们指纹不变 ⇒ 画布根本不知道要刷新。
+     * ⇒ 递归混进文本目录（跳过 .film / 素材 / 参考资料；只 stat，不读内容）。
+     */
+    const walkMix = (dir, depth) => {
+      if (depth > 4) return;
+      let ents;
+      try { ents = readdirSync(dir, { withFileTypes: true }); } catch { return; }
+      for (const e of ents) {
+        if (e.name.startsWith('.')) continue;
+        const p = join(dir, e.name);
+        if (e.isDirectory()) {
+          if (e.name === '素材' || e.name === '参考资料' || e.name === 'node_modules') continue;
+          walkMix(p, depth + 1);
+        } else mix(p);
+      }
+    };
     for (const root of list) {
       mix(join(root, DECL));
       for (const rel of ['.film/units.json', '.film/generation.json', '.film/refs.json', '.film/media.json',
         '.film/sync.json', '.film/assets.json', '.film/nodes.json', '.film/media-nodes.json']) {
         mix(join(root, ...rel.split('/')));
       }
-      try { for (const f of readdirSync(join(root, '工艺'))) mix(join(root, '工艺', f)); } catch { /* 没有工艺目录 */ }
+      for (const sub of ['工艺', '剧本', '设定', '资料']) walkMix(join(root, sub), 0);
     }
     return String(acc) + '-' + files + '-' + list.length;
   }
@@ -15648,6 +15782,20 @@ function migrateProjectOnce(root) {
                 return;
               }
               if (action === 'save') return sendJson(res, 200, saveCard(body.card || body));
+              /*
+               * 取卡进片子（2026-12-09 用户）：画布「人物 ＋」的两个选项之一。
+               * 复制一份（文字块 + 参考图 + 音色），不引用全局卡。
+               */
+              if (action === 'use') {
+                const wanted = String(body.root || '').replace(/[\\/]+$/, '').toLowerCase();
+                const root = discoverProjects(roots, explicit).find((r) => r.toLowerCase() === wanted);
+                if (!root) return sendJson(res, 400, { ok: false, error: 'root 不在已发现的项目里' });
+                try {
+                  return sendJson(res, 200, useCardInProject(root, String(body.cardId || ''), String(body.at || '')));
+                } catch (e) {
+                  return sendJson(res, 400, { ok: false, error: String((e && e.message) || e) });
+                }
+              }
               /* 卡片正文 = 角色.md（2026-12-08）：整份写 / 单个文字块写 / 追加 / 改名 */
               if (action === 'writeText') return sendJson(res, 200, writeCardText(String(body.id || ''), String(body.text || '')));
               if (action === 'writeSection') {
@@ -15711,13 +15859,42 @@ function migrateProjectOnce(root) {
                 if (!sections.length) sections.push({ title: '身份', body: '' });
                 /* 图片/音频：这个角色下面的媒体节点（buildProject 已经把 media.latest 补上） */
                 const files = [];
+                const fromInfo = { project: String(root).split(/[\\/]/).pop(), node: String(subject.title || '') };
+                /** 已经在清单里的绝对路径（同一张图只进卡一次，别既当参考图又当成品图） */
+                const seen = new Set();
+                const addFile = (src, kind, label) => {
+                  const rel = String(src || '').replace(/\\/g, '/');
+                  if (!rel) return;
+                  const abs = join(root, ...rel.split('/'));
+                  if (seen.has(abs.toLowerCase())) return;
+                  seen.add(abs.toLowerCase());
+                  files.push({ abs, kind, label: String(label || ''), from: fromInfo });
+                };
+                /*
+                 * 2026-12-09 用户：「入库必须复制用户直接上传到图片节点的图片」。
+                 * 画布上四摊媒体 ↔ 卡里四摊字段，一一对上（参考图/成品图/音色/参考音频）：
+                 *   · 图片节点的 mediaImages + 用户手放的成品图（mediaNodeImages 已把 latest.manual 并进来）
+                 *   · 音频节点的 media.latest（成品音）+ media.refAudios（参考音频）
+                 */
                 const walkSub = (x) => {
                   if (!x || typeof x !== 'object') return;
                   if (String(x.kind || '') === 'media') {
-                    const media = x.media || {};
-                    const type = String(media.type || 'image');
-                    const src = String((media.latest && media.latest.src) || '');
-                    if (src) files.push({ abs: join(root, ...src.replace(/\\/g, '/').split('/')), label: String(x.title || ''), from: { project: String(root).split(/[\\/]/).pop(), node: String(x.title || '') } });
+                    const tpl = String(x.template || '');
+                    const key = String(x.key || '');
+                    const type = String((x.media && x.media.type) || (tpl === 'media-audio' ? 'audio' : 'image'));
+                    const latestSrc = String((x.media && x.media.latest && x.media.latest.src) || '');
+                    if (type === 'audio') {
+                      if (latestSrc) addFile(latestSrc, 'audio');
+                      for (const p of (Array.isArray(x.media && x.media.refAudios) ? x.media.refAudios : [])) addFile(p, 'audioRef');
+                    } else {
+                      const list = mediaNodeImages(root, key).map((im) => String(im.src || ''));
+                      const man = latestSrc.replace(/\\/g, '/');
+                      for (const src of list) {
+                        addFile(src, man && String(src).replace(/\\/g, '/') === man ? 'out' : 'image');
+                      }
+                      /* 生成出来的成品图不在 mediaImages 里：也算这个节点的成品图 */
+                      if (man && !list.some((s) => String(s).replace(/\\/g, '/') === man)) addFile(man, 'out');
+                    }
                   }
                   for (const c of x.children || []) walkSub(c);
                 };
@@ -15731,11 +15908,7 @@ function migrateProjectOnce(root) {
                   for (const el of els) {
                     const b = ((rfs.binding || {})[String(el.id)] || {});
                     const list = [].concat(el.images || [], b.images || []);
-                    for (const src of list) {
-                      const rel = String(src || '').replace(/\\/g, '/');
-                      if (!rel) continue;
-                      files.push({ abs: join(root, ...rel.split('/')), label: '参考图', from: { project: String(root).split(/[\\/]/).pop(), node: String(subject.title || '') } });
-                    }
+                    for (const src of list) addFile(src, 'image');
                   }
                 } catch { /* 没有 refs 就算了 */ }
 
@@ -16187,7 +16360,7 @@ function migrateProjectOnce(root) {
                    * 而不是回一句「要我按名单填上去吗？」（用户 2026-11-03 明确不要那种问法）。
                    */
                   const hint = emptyPersonNode
-                    ? ('刚在「' + String(body?.op?.at || '人物') + '」下面建了一个**空标题**的人名节点（key ' + String(r.key || '') + '）。'
+                    ? ('刚在「' + String(body?.op?.at || '角色') + '」下面建了一个**空标题**的人名节点（key ' + String(r.key || '') + '）。'
                       + '如果参考资料/名单里有对应的人名，**直接 filmflow_propose({struct:{op:"rename",key:"' + String(r.key || '') + '",title:"那个人名"}, why:"..."})** 出一张卡让用户确认；'
                       + '不要在对话里问「要不要填」。')
                     : ((opType === 'delete' && rewired)
@@ -18479,7 +18652,7 @@ const pBool = (desc) => ({ type: 'boolean', description: desc });
             if (/-model$/.test(String(t.id || ''))) return '模型';
             const id = String(t.id || '');
             if (['facts', 'script', 'storyboard', 'audio-prompt', 'video-prompt', 'video-gen', 'blank'].includes(id)) return '流程';
-            if (/^(character|identity|personality|appearance|costume)/.test(id)) return '人物';
+            if (/^(character|identity|personality|appearance|costume)/.test(id)) return '角色';
             if (/^(worldview|cognition|timeline|scene|props)$/.test(id)) return '世界';
             if (/^(visual|art-style|color|lighting|camera|aspect)$/.test(id)) return '视觉';
             if (/^(scifi-setting|theme-image|factions|power-system|comedy-beat)$/.test(id)) return '类型';
