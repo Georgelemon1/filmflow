@@ -6304,7 +6304,7 @@ function openImageNodePicker(n, mode) {
 				if (!inGrid && type === "image") {
 					const styleBox = el("textarea", "ff-media-prompt-edit ff-media-style-edit");
 					styleBox.value = String(media.stylePrompt || "");
-					styleBox.placeholder = "风格口径（画风 / 色调 / 质感）—— 生图时拼在画面描述前面";
+					styleBox.placeholder = "风格口径";
 					styleBox.rows = 2;
 					let savedStyle = styleBox.value;
 					const styleErr = el("div", "ff-media-err");
@@ -6350,8 +6350,8 @@ function openImageNodePicker(n, mode) {
 				const promptBox = el("textarea", "ff-media-prompt-edit");
 				promptBox.value = String(media.prompt || "");
 				promptBox.placeholder = type === "audio"
-					? "写台词，声音要求也写在这里（音色 / 语速 / 情绪）…"
-					: "描述你想生成的画面…";
+					? "台词 / 声音要求"
+					: "画面描述";
 				promptBox.rows = inGrid ? 2 : 4;
 				let saved = promptBox.value;
 				const savePrompt = async () => {
@@ -6375,31 +6375,10 @@ function openImageNodePicker(n, mode) {
 				if (!inGrid) {
 					const row = el("div", "ff-media-row");
 
-					/* ① 类型：图片生成 / 视频生成（音频节点保留它自己的类型） */
-					const typeSel = el("select", "ff-media-pick");
-					const typeOpts = [{ v: "image", t: "图片生成" }, { v: "video", t: "视频生成" }];
-					if (type === "audio") typeOpts.push({ v: "audio", t: "音频生成" });
-					for (const o of typeOpts) {
-						const op = el("option", undefined, o.t);
-						op.value = o.v;
-						if (o.v === type) op.selected = true;
-						typeSel.append(op);
-					}
-					typeSel.addEventListener("change", async (ev) => {
-						ev.stopPropagation();
-						const next = typeSel.value;
-						try {
-							await post("/filmflow/media", {
-								action: "set", root: n.root || current()?.root || "", key: n.key,
-								fields: { type: next, model: Object.keys((model && model[next]) || {})[0] || "" },
-							});
-							SIG.tree = "";
-							await load();
-						} catch (e) { errLine.textContent = String((e && e.message) || e); }
-					});
-					row.append(typeSel);
+					/* 类型选择器删了（2026-12-09 用户：「图片生成/视频生成这个选项完全多余」）：
+					 * 节点模板已经决定了是图片还是音色，不需要再让人选"生成什么"。 */
 
-					/* ② 模型：只列本类型那一类（视频节点只给视频模型，音频/图片同理） */
+					/* 模型：只列本类型那一类（视频节点只给视频模型，音频/图片同理） */
 					const cap = (model && model[type]) || {};
 					const modelSel = el("select", "ff-media-pick");
 					for (const [id, info] of Object.entries(cap)) {
@@ -6425,7 +6404,7 @@ function openImageNodePicker(n, mode) {
 					{
 						const curModel = String(media.model || "");
 						if (curModel && !Object.keys(cap).some((id) => id === curModel)) {
-							const op = el("option", undefined, "原值：" + curModel);
+							const op = el("option", undefined, curModel);
 							op.value = curModel;
 							op.selected = true;
 							modelSel.prepend(op);
@@ -6463,7 +6442,7 @@ function openImageNodePicker(n, mode) {
 						 * 明确写「未设置」并说明生成时的默认值。选它等于不改（"" 不提交）。
 						 */
 						if (!String(media.ratio || "") || !String(media.resolution || "")) {
-							const op = el("option", undefined, "未设置（生成用默认 1:1 / 1K）");
+							const op = el("option", undefined, "默认 1:1 / 1K");
 							op.value = "";
 							op.selected = true;
 							combo.prepend(op);
