@@ -5804,7 +5804,10 @@ function openImageNodePicker(n, mode) {
 						 * 空数组 = 这个模板不收任何子节点。身份/模型/生成/剧本这类节点
 						 * 从此连加号都不出现，不用点开才发现"一个都没有"。
 						 */
-						const showAdd = !Array.isArray(n.canAdd) || n.canAdd.length > 0;
+						/* 角色模块（2026-12-09 用户：「只能新建文字模块」）：
+						 * 它下面不再有可建的子节点 —— 加文字用「＋块」，图片/音色是固定成员。 */
+						const showAdd = (!Array.isArray(n.canAdd) || n.canAdd.length > 0)
+							&& String(n.template || "") !== "character-module";
 						if (showAdd) {
 							const add = el("button", "ff-op", "＋");
 							add.title = "在这下面新建节点";
@@ -5991,6 +5994,7 @@ function openImageNodePicker(n, mode) {
 				if (Array.isArray(n.dependsOn) && n.dependsOn.length) d.dataset.ffdeps = JSON.stringify(n.dependsOn.map(String));
 				/* 节点就是相框本身：内边距留 0，图片直接占满（用户 2026-11-05） */
 				d.style.padding = "0";
+				const fixed = !!n.__fixed;   // 角色模块里的固定成员：不给结构操作
 				const media = n.media || {};
 				const model = MEDIA_MODELS || { image: {}, video: {}, audio: {} };
 
@@ -6007,7 +6011,7 @@ function openImageNodePicker(n, mode) {
 				} else {
 					hd.append(el("span", "ff-node-no", n.no ? String(n.no) : ""), el("span", "ff-node-t", String(n.title || "")));
 				}
-				if (!inGrid && !LOCKED) {
+				if (!inGrid && !LOCKED && !fixed) {
 					const ops = el("span", "ff-node-ops");
 					/*
 					 * 2026-11-02：生成类节点不再一律当叶子 —— 「生成视频」下面要能挂
@@ -6685,7 +6689,8 @@ function openImageNodePicker(n, mode) {
 			async function addChildUnder(parent, tpl) {
 				closeLayer(".ff-tpl");
 				const done = structure({ type: "add", at: parent.key || "", template: tpl.id });
-				if (String(tpl.id) !== "character-module") return done;
+				/* 2026-12-09：四种元素主体（单个角色/单个场景/单个道具/单套画风）建出来都是空标题，直接进改名 */
+				if (!["character-module", "scene-one", "prop-one", "look-one"].includes(String(tpl.id))) return done;
 				await Promise.resolve(done);
 				await new Promise((r) => setTimeout(r, 250));
 				const empty = [...document.querySelectorAll(".ff-node:not(.pseudo)")]
@@ -6769,7 +6774,10 @@ function openImageNodePicker(n, mode) {
 					].join("\n");
 					post("/filmflow/say", { root: activeRoot(), text }).catch(() => { /* 叫不醒就算了，别弹错 */ });
 				});
-				menu.append(custom);
+				/* 人物容器下只能建「角色模块」（2026-12-09 用户：「不应该只能建人物模块吗」）：
+				 * 不给「自定义节点」这种别的口子。 */
+				const parentTpl = String((parent && parent.template) || "");
+				if (parentTpl !== "character" && parentTpl !== "character-module") menu.append(custom);
 
 				const listBox = el("div", "ff-tpl-list");
 				menu.append(listBox);
@@ -7637,6 +7645,10 @@ function openImageNodePicker(n, mode) {
 					cell.append(renderUnit(n, depth));
 					return cell;
 				}
+				/* 角色模块里的图片/音色是**固定成员**：不给 ✕ / ↑ / ↓（2026-12-09 用户） */
+				if (String(n.template || "") === "character-module") {
+					for (const k of media) { try { k.__fixed = true; } catch { /* 忽略 */ } }
+				}
 				cell.append(nodeCardEl(n));
 				/*
 				 * 角色模块的阅读顺序（2026-12-08）：先看长什么样 / 什么声音（媒体子节点），
@@ -7654,6 +7666,9 @@ function openImageNodePicker(n, mode) {
 			/** 一格里面的一行：标题 + 正文；自己还有下级就再缩进一层（不再套框）。 */
 			function renderField(n, depth) {
 				const { pseudo, media, rest } = unitRows(n);
+				if (String(n.template || "") === "character-module") {
+					for (const k of media) { try { k.__fixed = true; } catch { /* 忽略 */ } }
+				}
 				const f = el("div", "ff-field");
 				f.dataset.depth = String(depth);
 				f.append(nodeCardEl(n));

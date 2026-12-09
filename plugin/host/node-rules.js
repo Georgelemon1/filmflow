@@ -616,7 +616,9 @@ export const TEMPLATE_CHILDREN = {
   look: ['look-one'],
   /* 2026-12-02 用户：画风节点是容器 → 画风一 → [口径, 参考图] 两格平行 */
   'look-one': ['look-text', 'media-image'],
-  'character-module': ['media-image', 'media-audio'],
+  /* 角色模块下面**没有用户能建的子节点**（2026-12-09 用户：「只能新建文字模块」）：
+   * 图片/音色是建模块时内部铺的固定成员，文字走「＋块」写在同一个 md 里。 */
+  'character-module': [],
   worldview: ['blank'],
   /*
    * 2026-12-07 用户：「人物应该跟场景、道具同级」。
@@ -716,6 +718,12 @@ export function canAddUnder(parentRaw, templates, opts = {}) {
   const isRoot = explicitRole === 'root';
   const role = isRoot ? 'root' : inferRole(parentRaw, { group: opts.group, roleIndex });
   const tplId = isRoot ? null : templateIdOf(parentRaw, list);
+  /*
+   * 角色模块（2026-12-09 用户）：「一个人物的所有信息都包括在人物模块内…只能新建文字模块」。
+   * 它下面没有用户能建的东西：图片/音色是内部固定成员（建模块时铺），文字走「＋块」。
+   * 所以菜单/校验都返回空 —— 内部铺成员那条路走 op.internal，不经过这里。
+   */
+  if (String(tplId || '') === 'character-module') return [];
   const identity = (tplId ? identityOfTemplate({ id: tplId }) : null)
     || identityOfTitle(parentRaw && parentRaw.title);
   const declared = childrenOfTemplate(tplId, known);

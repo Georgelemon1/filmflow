@@ -100,22 +100,22 @@ function check(ok, label, detail) {
     const ok = kids.length === got.length && kids.every((k) => got.includes(k));
     check(ok, '下位抽查：' + parent + ' → ' + (kids.length ? kids.join('/') : '叶子'), '实际 ' + got.join(','));
   };
+  /* 2026-12-07：人物/场景/道具是顶层主体库，剧本下面只留分析派生（世界观/认知层/大纲） */
   expect('script', [
-    'character', 'worldview', 'cognition',
-    'scene', 'props', 'outline', 'blank',
+    'worldview', 'cognition', 'outline', 'blank',
   ]);
   expect('storyboard', ['media-image', 'blank']);
   /* 2026-12-07：单套画风(look-one)只能建在「画风」容器里，生成视频下只剩画风容器 */
   expect('video-gen', ['look', 'blank']);
   expect('character', ['character-module']);
-  expect('character-module', ['media-image', 'media-audio']);
+  /* 2026-12-09：模块的图片/音色是内部固定成员，用户/菜单能建的下位为空 */
+  expect('character-module', []);
   /* 参考资料（2026-11-02）：只能在顶层，下面是叶子，父角色不合法就拒 */
   check(rules.checkPlacement('ref', 'root').ok, '参考资料可以挂在片名节点下');
   check(!rules.checkPlacement('ref', 'content').ok, '参考资料不能挂在内容节点下');
   check(rules.canAddUnder({ template: 'ref-file', title: '参考资料' }, templates).length === 0, '参考资料下面不能建任何节点');
   expect('facts', [
-    'character', 'worldview', 'cognition',
-    'scene', 'props', 'blank',
+    'worldview', 'cognition', 'blank',
   ]);
 
   /*

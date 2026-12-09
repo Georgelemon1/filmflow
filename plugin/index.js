@@ -890,6 +890,7 @@ function migrateAllProjects(roots, explicit) {
       let mod = null;
       try { char = migrateCharacterToTop(root); } catch (e2) { trace('[人物上移] ' + root + ' 失败：' + String((e2 && e2.message) || e2)); }
       try { mod = migrateCharacterModule(root); } catch (e2) { trace('[角色模块] ' + root + ' 失败：' + String((e2 && e2.message) || e2)); }
+      try { ensureModuleMedia(root); } catch (e2) { trace('[角色模块] 补固定成员 ' + root + ' 失败：' + String((e2 && e2.message) || e2)); }
       try { flow = migrateFlowOrder(root); } catch (e2) { trace('[流程重排] ' + root + ' 失败：' + String((e2 && e2.message) || e2)); }
       out.push({ ...r0, flow, char, mod });
     } catch (e) {
@@ -1115,6 +1116,53 @@ export function migrateCharacterModule(root) {
 }
 
 /**
+ * 角色模块的固定成员补齐（2026-12-09 用户：「一个人物的所有信息都包括在人物模块内，
+ * 且应该是一体的…比如参考图模块或者音频模块」）。
+ *
+ * 每个 `character-module` 下面固定要有一个图片节点和一个音频节点；缺的补上（内部铺，
+ * 不走用户白名单）。幂等：已有就不动。老片里没有媒体的模块靠这一步补全。
+ */
+function ensureModuleMedia(root) {
+  const abs = join(root, DECL);
+  let decl;
+  try { decl = JSON.parse(readFileSync(abs, 'utf8')); } catch { return { ok: false, skipped: true }; }
+  if (!Array.isArray(decl.stages)) return { ok: false, skipped: true };
+  const tpls = readTemplates();
+  let made = 0;
+  const walk = (list) => {
+    for (const n of list || []) {
+      if (!n) continue;
+      if (String(n.template || '') === 'character-module') {
+        const kids = Array.isArray(n.children) ? n.children : [];
+        const hasImage = kids.some((c) => String(c && c.template) === 'media-image');
+        const hasAudio = kids.some((c) => String(c && c.template) === 'media-audio');
+        const name = String(n.title || n.key || '').trim();
+        for (const [want, tpl, title] of [
+          [hasImage, 'media-image', name ? name + '·参考图' : '参考图'],
+          [hasAudio, 'media-audio', name ? name + ' 音色' : '音色'],
+        ]) {
+          if (want) continue;
+          try {
+            structureOp(root, {
+              type: 'add', at: String(n.key || ''), template: tpl, title, internal: true,
+              by: 'migrate', why: '角色模块的固定成员（图片/音色）',
+            });
+            made += 1;
+          } catch (e) {
+            trace('[角色模块] 补固定成员失败 ' + root + ' ' + String(n.key || '') + '：' + String((e && e.message) || e));
+          }
+        }
+        walk(n.children);
+        continue;
+      }
+      walk(n.children);
+    }
+  };
+  walk(decl.stages);
+  return { ok: true, made };
+}
+
+/**
  * 迁移入口（也导出给维护脚本/自动化验证调用）。
  * @param root 片子目录
  * @param opts `{force:true}` 忽略已迁移标记重跑
@@ -1152,8 +1200,9 @@ function rootCanAddTemplates(templates) {
  *
  * @returns {ok:true, tpl, tplRole, loc} 或 {ok:false, error}
  */
-function placementIssue(stages, templates, tplId, at, selfTitle) {
+function placementIssue(stages, templates, tplId, at, selfTitle, opts) {
   const list = Array.isArray(templates) ? templates : [];
+  const internal = !!(opts && opts.internal);
   const id = String(tplId || 'blank');
   const tpl = list.find((t) => String(t.id) === id) || null;
   if (!tpl && id !== 'blank') {
@@ -1248,11 +1297,18 @@ function placementIssue(stages, templates, tplId, at, selfTitle) {
     if (!ip.ok) return { ok: false, error: ip.error + (ip.hint ? '。' + ip.hint : '') };
   }
 
-  /* ④ 下位白名单（R57）：父模板声明了"只收谁"，菜单和落盘读同一份 */
+  /* ④ 下位白名单（R57）：父模板声明了"只收谁"，菜单和落盘读同一份。
+   * internal = 建模块时内部铺固定成员（图片/音色），不走用户的白名单。 */
+  if (!internal && loc && String(loc.node?.['template'] || '') === 'character-module') {
+    return {
+      ok: false,
+      error: '角色模块里只能加文字块（用节点上的「＋块」）；图片/音色是固定成员，不能单独建。',
+    };
+  }
   const allowed = loc
     ? canAddUnder(loc.node, list, { roleIndex: roleIndexOfTemplates() })
     : rootCanAddTemplates(list);
-  if (!allowed.includes(id)) {
+  if (!internal && !allowed.includes(id)) {
     const nameOf = (k) => {
       const t = list.find((x) => String(x.id) === String(k));
       return String((t && t.title) || k);
@@ -3755,7 +3811,7 @@ function structureOp(root, op) {
      * 菜单、提案、落盘只有一个口径，不会出现"这里能过、那里不能过"。
      * 这里是**唯一入口** —— 画布、agent 提案、骨架包全都走 structureOp add。
      */
-    const ph = placementIssue(stages, readTemplates(), tplId, at, op.title);
+    const ph = placementIssue(stages, readTemplates(), tplId, at, op.title, { internal: !!op.internal });
     if (!ph.ok) throw new Error(ph.error);
     const tpl = ph.tpl;
     const tplRole = ph.tplRole;
@@ -3780,15 +3836,25 @@ function structureOp(root, op) {
      * 点人物节点的加号，下游自动新建一个看起来完全空白的节点，里面只填人物名字」）。
      * 空白标题 = 空白框，画布会立刻进入改名状态让人填名字。
      */
-    const fallbackTitle = String(tplId) === 'character-module' ? '' : (tpl?.title || '新节点');
+    /*
+     * 元素主体（单个角色 / 单个场景 / 单个道具 / 单套画风）：**标题就是名字**。
+     * 2026-12-08 用户：「这种具体代表元素主体的节点，必须或者说只能建立在容器节点下面」。
+     * 2026-12-09 用户：「还是有多余的」—— 根因是建出来时用了模板名当标题
+     * （画布上一堆「单个场景」「单个道具」的占位节点）。⇒ 和角色模块一样：
+     * 标题**留空**，画布立刻进入改名让人填名字；空标题的 key 用固定前缀。
+     */
+    const ELEMENT_TPL = new Set(['character-module', 'scene-one', 'prop-one', 'look-one']);
+    const ELEMENT_KEY = { 'character-module': 'p', 'scene-one': 'sc', 'prop-one': 'pr', 'look-one': 'lk' };
+    const isElementTpl = ELEMENT_TPL.has(String(tplId));
+    const fallbackTitle = isElementTpl ? '' : (tpl?.title || '新节点');
     const baseTitle = String(op.title || fallbackTitle).trim();
     // key 唯一：`角色` → `角色`，重名就 `角色-2`
     /*
-     * key（内部标识）：标题空着的人名节点用 p / p-2 / p-3 …；其余照旧按标题派生。
+     * key（内部标识）：标题空着的元素节点用 p/sc/pr/lk 前缀（p-2、sc-3…）；其余照旧按标题派生。
      * keyFromTitle('') 会回一个 'node'，所以这里必须先判空。
      */
-    const emptyName = !String(baseTitle).trim() && String(tplId) === 'character-module';
-    const slug = emptyName ? 'p' : (keyFromTitle(baseTitle) || tplId);
+    const emptyName = !String(baseTitle).trim() && isElementTpl;
+    const slug = emptyName ? (ELEMENT_KEY[String(tplId)] || 'p') : (keyFromTitle(baseTitle) || tplId);
     let key = slug;
     for (let i = 2; keySet.has(key); i++) key = slug + '-' + i;
 
@@ -4082,6 +4148,8 @@ function structureOp(root, op) {
           at: key,
           template: kid,
           ...(perParentKid && String(tplId) === 'character-module' ? { title: kidTitle } : {}),
+          /* 模块的固定成员（图片/音色）是内部铺的，不走用户可建白名单 */
+          ...(perParentKid && String(tplId) === 'character-module' ? { internal: true } : {}),
           by: op.by || 'user',
           why: '随「' + baseTitle + '」自动下挂',
         });
@@ -4099,6 +4167,17 @@ function structureOp(root, op) {
     const key = String(op.key || '');
     const loc = locateNodeLoose(stages, key);
     if (!loc) throw new Error('没有这个节点：' + key);
+    /*
+     * 角色模块（2026-12-09 用户）：「一个人物的所有信息都包括在人物模块内，且应该是一体的，
+     * 不能单独删除，比如参考图模块或者音频模块」。图片/音色是固定成员，删模块才会跟着走。
+     */
+    {
+      const hit = all.find((x) => String(x.node && x.node.key) === key);
+      const parentTpl = String((hit && hit.parent && hit.parent.template) || '');
+      if (parentTpl === 'character-module' && /^media-/.test(String(loc.node.template || ''))) {
+        throw new Error('角色模块里的图片/音色是固定成员，不能单独删；要换图/换音色请用节点上的按钮');
+      }
+    }
     /*
      * ★ 子节点不算"别人在用它"（2026-11-11 用户截图报的 bug）。
      *
@@ -4504,6 +4583,13 @@ function structureOp(root, op) {
     const key = String(op.key || '');
     const loc = locateNodeLoose(stages, key);
     if (!loc) throw new Error('没有这个节点：' + key);
+    {
+      const hit = all.find((x) => String(x.node && x.node.key) === key);
+      const parentTpl = String((hit && hit.parent && hit.parent.template) || '');
+      if (parentTpl === 'character-module' && /^media-/.test(String(loc.node.template || ''))) {
+        throw new Error('角色模块里的图片/音色位置是固定的');
+      }
+    }
     const dir = String(op.dir || 'up');
     const i = loc.index;
     const j = dir === 'up' ? i - 1 : i + 1;
