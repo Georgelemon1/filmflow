@@ -26,7 +26,7 @@
  *   node tools/migrate-keys.mjs                 # 迁移（默认带备份）
  *   node tools/migrate-keys.mjs --dry           # 只报告，不写
  *   node tools/migrate-keys.mjs --check         # 检查是否还有未迁移的（CI 用，有则 exit 1）
- *   node tools/migrate-keys.mjs --root <片库根>
+ *   node tools/migrate-keys.mjs --root E:\filmflow
  */
 
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
@@ -36,7 +36,7 @@ const argv = process.argv.slice(2);
 const DRY = argv.includes('--dry');
 const CHECK = argv.includes('--check');
 const i = argv.indexOf('--root');
-const ROOT = resolve(i >= 0 && argv[i + 1] ? argv[i + 1] : '<片库根>');
+const ROOT = resolve(i >= 0 && argv[i + 1] ? argv[i + 1] : 'E:\\filmflow');
 
 /** 由编号派生 key：`1.3` → `k1-3`（和宿主里 deriveKey 保持一致）。 */
 const deriveKey = (no) => {

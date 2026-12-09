@@ -10,7 +10,7 @@
  *
  *     # 事实层
  *
- *     某角色在某个机构做了十二年…
+ *     周衍在记忆校验所做了十二年…
  *
  * ══ 根因 ══════════════════════════════════════════════════════════════
  *
@@ -31,7 +31,7 @@
  *
  * 用法：
  *   node tools/fix-dup-headings.mjs [项目目录...] [--dry]
- *   不给目录 ⇒ 用 FILMFLOW_ROOTS（默认 <片库根>）下发现的所有片
+ *   不给目录 ⇒ 用 FILMFLOW_ROOTS（默认 E:\filmflow）下发现的所有片
  */
 
 import { readFileSync, writeFileSync, readdirSync, statSync, existsSync, copyFileSync } from 'node:fs';
@@ -42,7 +42,7 @@ const dry = argv.includes('--dry');
 const dirs = argv.filter((a) => !a.startsWith('--'));
 
 /** 默认根目录：跟插件一样的取法。 */
-const ROOTS = String(process.env.FILMFLOW_ROOTS || '<片库根>')
+const ROOTS = String(process.env.FILMFLOW_ROOTS || 'E:\\filmflow')
   .split(';')
   .map((x) => x.trim())
   .filter(Boolean);

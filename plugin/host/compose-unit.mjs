@@ -1,7 +1,7 @@
 /**
  * 生成单元提示词（Seedance 2.5 口径）—— 六段结构 + 整数秒时间轴。
  *
- * 为什么单独一个文件（2026-11-15）：用户问「示例6 的视频提示词是否符合 sd2.5」——
+ * 为什么单独一个文件（2026-11-15）：用户问「测试6 的视频提示词是否符合 sd2.5」——
  * 实测 14/14 都不合格：全是「镜头N」分段（2.0 写法）、0 份带【画风】、0 份带【参考素材职责】。
  * 根因是旧 composer 只会拼「【事件脚本】+【保持一致】」，而 agent 写的东西会整份盖上去。
  * 现在**结构由程序钉死**，agent 只负责事件脚本的文字（见 index.js 里 adoptAgentScript）。
@@ -168,16 +168,36 @@ export function composeUnitPromptV2(input) {
    * 逐镜画风不同时才分段。分段记号必须和 ⑤ 同一种：整数秒时间轴。
    * 以前这里写 `镜头1：…`（2.0/故事板的写法），2.5 的提示词里不该出现 —— 用户 2026-11-15 定的。
    */
-  const looksAll = rows.map((r) => String(r.look || '').trim());
-  const uniqLooks = [...new Set(looksAll.filter(Boolean))];
+  /*
+   * 2026-12-02：表格「画风」列取消，画风文字由调用方传进来（来自「口径」节点）；
+   * 没传才回落到旧的行内 look 列（迁移期的老数据）。
+   */
+  const looksIn = Array.isArray(input && input.looks)
+    ? input.looks.map((x) => String((x && x.text) || '').trim()).filter(Boolean)
+    : [];
   let lookTxt = '';
-  if (uniqLooks.length === 1) lookTxt = uniqLooks[0];
-  else if (uniqLooks.length > 1) {
-    const per = [];
-    const ticks0 = sliceTimeline(rows, totalSec);
-    looksAll.forEach((x, i) => { if (x) per.push((ticks0[i] ? ticks0[i].startLabel : '第' + (i + 1) + '段') + '：' + x); });
-    lookTxt = per.join('；');
+  if (looksIn.length === 1) lookTxt = looksIn[0];
+  else if (looksIn.length > 1) {
+    const uniq = [...new Set(looksIn)];
+    lookTxt = uniq.join('；');
+  } else {
+    const looksAll = rows.map((r) => String(r.look || '').trim());
+    const uniqLooks = [...new Set(looksAll.filter(Boolean))];
+    if (uniqLooks.length === 1) lookTxt = uniqLooks[0];
+    else if (uniqLooks.length > 1) {
+      const per = [];
+      const ticks0 = sliceTimeline(rows, totalSec);
+      looksAll.forEach((x, i) => { if (x) per.push((ticks0[i] ? ticks0[i].startLabel : '第' + (i + 1) + '段') + '：' + x); });
+      lookTxt = per.join('；');
+    }
   }
+
+  /* ── ③' 参考视频（2026-12-02）── */
+  const videosIn = Array.isArray(input && input.videos) ? input.videos.filter(Boolean) : [];
+  const videoLines = [];
+  videosIn.forEach((v, i) => {
+    videoLines.push('@视频' + (i + 1) + ' 参考' + String(v.duty || '画面运镜与动作节奏') + '，不照抄片中人物身份与场景');
+  });
 
   /* ── ③ 参考素材职责 ── */
   const duties = [];
@@ -308,6 +328,7 @@ export function composeUnitPromptV2(input) {
   const parts = [];
   parts.push(SECTIONS[0]);
   parts.push(goal);
+  if (videoLines.length) { parts.push('【参考视频】'); parts.push(videoLines.join('\n')); }
   if (lookTxt) { parts.push(SECTIONS[1]); parts.push(lookTxt); }
   if (duties.length) { parts.push(SECTIONS[2]); parts.push(duties.join('；') + '。'); }
   parts.push(SECTIONS[3]);

@@ -158,6 +158,8 @@ export const CONTAINER_ONLY = {
  * 旧片节点没落 `template` 字段时靠这层兜底，改名不丢识别。
  */
 export const LEGACY_TITLES = {
+  /* 2026-12-09 用户：人物 → 角色（旧片节点标题还叫「人物」的靠这里认） */
+  '人物': 'character',
   '场景·单个': 'scene-one',
   '道具·单个': 'prop-one',
   '画风·单个': 'look-one',
@@ -481,7 +483,7 @@ const TEMPLATE_IDENTITY = {
     masters: ['character'],
     /* 图片/音频是 usableUnder 显式点名的固定子节点，不占主从层（身份层只认人） */
     children: [],
-    label: '人物',
+    label: '角色',
   },
 };
 
@@ -500,6 +502,7 @@ export function identityOfTemplate(tpl) {
 
 /** 从标题兜底认身份（旧节点没有 template 字段时用）。 */
 const IDENTITY_BY_TITLE = {
+  角色: 'character',
   人物: 'character',
   角色模块: 'character-module',
 };

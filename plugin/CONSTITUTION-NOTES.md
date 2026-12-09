@@ -8,7 +8,7 @@
 
 ## 为什么要由插件自己注入
 
-**实测（2026-10-19，解《示例片》会话的事件日志，268 条 / 133 个 zstd 帧）**：
+**实测（2026-10-19，解《测试》会话的事件日志，268 条 / 133 个 zstd 帧）**：
 
 那个 agent 收到的是 **DSH 默认的 coding-agent 系统提示词**（3392 字符）：
 
@@ -40,7 +40,7 @@ You are interacting with the user through the DeepSeek Harness Web GUI at …
 
 ## 为什么 AGENTS.md 没进来
 
-1. `<片库根>\AGENTS.md` 是在 2026-10-16 才有的，而 `dsh-agent-instructions` 的注入
+1. `E:\filmflow\AGENTS.md` 是在 2026-10-16 才有的，而 `dsh-agent-instructions` 的注入
    **每个会话只在首次请求做一次** ⇒ 会话建得早，就永远没有。
 2. 更早用过的 `liangshen` preset 里写着
    `suppressedContextSources: [agent-instructions, skill-catalog]`
@@ -50,7 +50,7 @@ You are interacting with the user through the DeepSeek Harness Web GUI at …
 ## 为什么不用 agent preset
 
 **web profile 里没有 agent preset 注册表。** 证据：
-- `~\.dsh\profiles\web\cordis.patch.yml` 搜 `dsh-agent-preset` → **零匹配**
+- `C:\Users\PC\.dsh\profiles\web\cordis.patch.yml` 搜 `dsh-agent-preset` → **零匹配**
 - `dsh-agent-preset` 是一个**插件行**（`Config = { id, name, description, order, plugins[] }`），
   不是目录发现机制
 - `~/.dsh/.agent-presets/` 这个目录**没有任何包读它**

@@ -82,7 +82,7 @@ import {
 import { defaultProject } from './host/default-project.js';
 import { lintStoryboard, lintLine, neededSeconds } from './host/storyboard-lint.js';
 import { mergeColumns } from './host/table-merge.mjs';
-import { listCards, saveCard, addToCard, deleteCard, cardFilePath, addCardFile, removeCardFile, addCardNode, removeCardNode, setCardNodeText, addCardNodeFile, removeCardNodeFile, getCardSession, setCardSession, migrateCards, cardTextOf, parseCardSections, renderCardMd, writeCardText, writeCardSection, appendCardSection, renameCardSection, cardPics, cardCover } from './host/library.mjs';
+import { listCards, saveCard, addToCard, deleteCard, cardFilePath, addCardFile, removeCardFile, addCardNode, removeCardNode, setCardNodeText, addCardNodeFile, removeCardNodeFile, getCardSession, setCardSession, migrateCards, cardTextOf, parseCardSections, renderCardMd, writeCardText, writeCardSection, appendCardSection, renameCardSection, cardPics, cardCover, listStyles, saveStyle, addStyleFiles, removeStyleFile, deleteStyle, styleFilePath, styleTextOf, writeStyleText } from './host/library.mjs';
 import { craftReport } from './host/filmflow-craft.mjs';
 import { readTimeline, writeTimeline, buildTimeline, renderTimeline, probeSrcs, exportEdl, makeRenderControl, saveLocalVideo } from './host/edit.mjs';
 
@@ -3508,9 +3508,10 @@ function applyDownstream(root, req) {
   /*
    * ★ **风格 / 内容分家**（2026-11-12 用户：「风格是风格，画面内容是画面内容，不相干也不该相干」）。
    *
-   * 硬拦：画风列里出现时间 / 地点 / 天气 / 光源这类**内容词** ⇒ 整份不写，报错告诉它该放哪。
+   * 硬拦：画风节点（口径）里出现时间 / 地点 / 天气 / 光源这类**内容词** ⇒ 整份不写，报错告诉它该放哪。
    * 软提醒：画面内容里出现画风术语（赛璐璐 / 平涂 / 色调 …）⇒ 只提醒，不改数据。
-   * 画风节点自己的正文同理（它只能写"看起来像什么"，不能写"画面里有什么、什么时候"）。
+   * 2026-12-09：分镜表里已经没有「画风」列（2026-12-02 取消），所以只查画面内容 + 画风节点正文；
+   * 提醒语也从"挪回画风列"改成"挪到画风的「口径」节点"。
    */
   const styleNotes = [];
   {
@@ -3533,13 +3534,13 @@ function applyDownstream(root, req) {
           }
           if (picCol) {
             const w = contentStyleWords(row[String(picCol.key)]);
-            if (w.length) styleNotes.push('镜' + (no || '?') + '：画面内容里出现画风词「' + w.join('、') + '」（内容只管画面，风格交给画风列）');
+            if (w.length) styleNotes.push('镜' + (no || '?') + '：画面内容里出现画风词「' + w.join('、') + '」（内容只管画面，风格写在画风的「口径」节点里）');
           }
         }
       }
       if (bad.length) {
         throw new Error(
-          '画风列只能写**风格**，不能写内容 —— 命中：' + [...new Set(bad)].slice(0, 6).join('；') + '。\n'
+          '画风只能写**风格**，不能写内容 —— 命中：' + [...new Set(bad)].slice(0, 6).join('；') + '。\n'
           + '画风 = 媒介 + 画风 + 色相/冷暖倾向 + 质感（例：手绘赛璐璐风，低饱和冷调，硬边阴影与纸纹颗粒）。\n'
           + '时间 / 地点 / 天气 / 光源属于**画面内容**，写进「画面内容」列（例：夜色、白天、室内、路灯下）。',
         );
@@ -4133,7 +4134,12 @@ function structureOp(root, op) {
        * 不能按"全片已有一个图片节点"跳过 —— 每个角色都要有自己那张参考图。
        * 标题按人名取（「唐老板·参考图」「唐老板 音色」），没有名字时回退成「参考图/音色」。
        */
-      const perParentKid = kid === 'media-image' || kid === 'media-audio';
+      /*
+       * 「每个父节点自己一份」的子节点：角色模块的图片/音色；单套画风的「口径」和参考图
+       * （两套画风各有一份口径，不能按"全片已有一个"跳过）。
+       */
+      const perParentKid = kid === 'media-image' || kid === 'media-audio'
+        || (String(tplId) === 'look-one' && kid === 'look-text');
       if (perParentKid && String(tplId) === 'character-module') {
         const nm = String(baseTitle || '').trim();
         kidTitle = kid === 'media-image' ? (nm ? nm + '·参考图' : '参考图') : (nm ? nm + ' 音色' : '音色');
@@ -6970,6 +6976,119 @@ function useCardInProject(root, cardId, atKey) {
 }
 
 
+/**
+ * 画风库（2026-12-09 用户：「在素材库里面再建一个画风库，机制与角色库基本相同」）。
+ *
+ * 取一套画风 = 复制一份进这部片：建「画风一」节点 → 口径写进它的「口径」子节点 →
+ * 参考图拷进 素材/ 并挂到它的参考图子节点。
+ */
+function useStyleInProject(root, cardId, atKey) {
+  const card = (listStyles().items || []).find((x) => String(x.id) === String(cardId));
+  if (!card) throw new Error('画风库里没有这套：' + cardId);
+  const name = String(card.name || '').trim();
+  if (!name) throw new Error('这套画风没有名字');
+
+  const idx0 = nodeIndexOf(root);
+  let parentKey = String(atKey || '');
+  if (parentKey && !idx0.has(parentKey)) parentKey = '';
+  if (!parentKey) {
+    for (const [k, v] of idx0) if (String(v.template || '') === 'look') { parentKey = String(k); break; }
+  }
+  if (!parentKey) throw new Error('这部片里还没有「画风」容器');
+
+  /* 片里已经有同名画风 → 就地更新（口径 + 补图），不再建第二套 */
+  let key = '';
+  for (const [k, v] of idx0) {
+    if (String(v.template || '') === 'look-one' && String(v.title || '').trim() === name) { key = String(k); break; }
+  }
+  let reused = !!key;
+  if (!key) {
+    const r = structureOp(root, {
+      type: 'add', at: parentKey, template: 'look-one', title: name,
+      by: 'user', why: '从画风库取用「' + name + '」',
+    });
+    key = String(r.key || '');
+  }
+  if (!key) throw new Error('画风节点建不出来');
+
+  const idx1 = nodeIndexOf(root);
+  const kidKeys = [];
+  for (const [k, v] of idx1) if (String(v.parentKey || '') === key) kidKeys.push(String(k));
+  const textKey = kidKeys.find((k) => String((idx1.get(k) || {}).template || '') === 'look-text') || '';
+  const imgKey = kidKeys.find((k) => String((idx1.get(k) || {}).template || '') === 'media-image') || '';
+
+  /* 口径：写进「口径」子节点的 md（片里就是这套位置；没有子节点就退回本节点 md） */
+  const text = String(card.text || '').trim();
+  if (text) {
+    const rec = (textKey && idx1.get(textKey)) || idx1.get(key) || {};
+    const rel = Array.isArray(rec.md) ? String(rec.md[0] || '') : '';
+    if (rel) {
+      const abs = join(root, rel);
+      try { if (existsSync(abs)) copyFileSync(abs, abs + '.bak'); } catch { /* 备份失败不拦 */ }
+      writeFileSync(abs, '# ' + name + '\n\n' + text + '\n', 'utf8');
+    }
+  }
+
+  /* 参考图：复制进 素材/，挂到这个画风的参考图节点 */
+  const all = readMediaNodes(root);
+  const matDir = join(root, '素材');
+  try { mkdirSync(matDir, { recursive: true }); } catch { /* 已存在 */ }
+  const relOf = (abs) => relative(root, abs).split('\\').join('/');
+  const now = new Date().toISOString();
+  const uniq = (base) => {
+    let dest = join(matDir, base);
+    for (let i = 2; existsSync(dest); i++) {
+      const ext = extname(base);
+      dest = join(matDir, base.slice(0, base.length - ext.length) + '-' + i + ext);
+    }
+    return dest;
+  };
+  const copied = [];
+  for (const im of (Array.isArray(card.images) ? card.images : [])) {
+    const srcAbs = styleFilePath(card.id, String((im && im.file) || ''));
+    if (!srcAbs || !existsSync(srcAbs)) continue;
+    const dest = uniq(name + '-画风' + (copied.length ? '-' + (copied.length + 1) : '') + (extname(srcAbs) || '.png'));
+    copyFileSync(srcAbs, dest);
+    copied.push(relOf(dest));
+  }
+  if (imgKey && copied.length) {
+    const rec = all[imgKey] && typeof all[imgKey] === 'object' ? all[imgKey] : {};
+    const old = Array.isArray(rec.images) ? rec.images.slice() : [];
+    const have = new Set(old.map((x) => String((x && x.src) || '')));
+    for (const src of copied) if (!have.has(src)) { have.add(src); old.push({ id: 'i' + (old.length + 1), src, by: 'user', at: now }); }
+    rec.images = old;
+    all[imgKey] = rec;
+    writeMediaNodes(root, all);
+  }
+  clearProjectCache();
+  try { syncRefsFromNodes(root); } catch { /* 元素同步失败不影响取画风 */ }
+  return { ok: true, key, title: name, reused, images: copied.length, textSet: !!text };
+}
+
+/** 把片里的单套画风存进画风库（画布上「存进画风库」）。 */
+function ingestStyleFromNode(root, nodeKey) {
+  const looks = lookStylesOf(root);
+  const hit = looks.find((x) => String(x.key) === String(nodeKey))
+    || looks.find((x) => String(x.title) === String(nodeKey));
+  if (!hit) throw new Error('这部片里没有这套画风：' + nodeKey);
+  const name = String(hit.title || '').trim() || '未命名画风';
+  const card = saveStyle({ name, text: String(hit.text || '') }).card;
+  const idx = nodeIndexOf(root);
+  const all = readMediaNodes(root);
+  const files = [];
+  for (const nk of imageNodeKeysOf(idx, String(hit.key))) {
+    for (const im of ((all[nk] && all[nk].images) || [])) {
+      const src = String((im && im.src) || '');
+      if (!src) continue;
+      const abs = join(root, ...src.replace(/\\/g, '/').split('/'));
+      if (existsSync(abs)) files.push({ abs, from: { project: basename(root) } });
+    }
+  }
+  const j = addStyleFiles(card.id, files);
+  clearProjectCache();
+  return { ok: true, card: j.card, added: j.added, skipped: j.skipped };
+}
+
 function voicesForRefs(root, refList) {
   const out = [];
   for (const el of refList || []) {
@@ -7353,7 +7472,21 @@ function cachedMediaNodes(root) {
   if (!PROJECT_CACHE.media) PROJECT_CACHE.media = readMediaNodes(root);
   return PROJECT_CACHE.media;
 }
-function clearProjectCache() { PROJECT_CACHE.root = ''; PROJECT_CACHE.refs = null; PROJECT_CACHE.media = null; }
+function clearProjectCache() {
+  PROJECT_CACHE.root = '';
+  PROJECT_CACHE.refs = null;
+  PROJECT_CACHE.media = null;
+  /*
+   * ★ 2026-12-09 修（用户截图：素材格空着、提示词里没有【参考素材职责】）：
+   *
+   * 单元级的 memo（`unitrefs:<单元>:<覆盖镜号>`）以前**没人清** —— 这个函数只重置
+   * 上面三个键。于是进程里第一次算出来是什么，之后就永远是什么：表还是空的时候算过一次
+   * `[]`，之后绑图、写角色名、改 shots 都不重算 ⇒ 画布素材格一直空、生成时真的不带参考图，
+   * **只有重启程序才恢复**（实测：重启前 refs=[]，重启后立刻有林 + @图片1）。
+   * 谁写 refs.json / media.json / 分镜表，都会走到这里，所以在这里统一清干净。
+   */
+  for (const k of Object.keys(PROJECT_CACHE)) if (k.startsWith('unitrefs:')) delete PROJECT_CACHE[k];
+}
 
 
 function writeRefs(root, data) {
@@ -7530,8 +7663,13 @@ function seedRefElements(root, rows) {
 
 /** 一个单元里出现的元素（按分镜文字算，不依赖 agent 当时写的 units —— 重划分组也不会错）。 */
 function refsForUnit(root, unit, rows) {
-  /* 同一请求内同一单元只算一次（unitViewOf 会再要一份，别重复算） */
-  const MEMO_KEY = 'unitrefs:' + String((unit && unit.id) || '') + ':' + String((unit && (unit.covers || [])).join(','));
+  /*
+   * 同一请求内同一单元只算一次（unitViewOf 会再要一份，别重复算）。
+   * 键里带 `refs.json` 的指纹 + 分镜行指纹：文件一改就自然失效，不用指望谁记得清缓存
+   * （2026-12-09 事故：只按单元号做键，改了绑定还返回旧结果，素材格永远空）。
+   */
+  const MEMO_KEY = 'unitrefs:' + String((unit && unit.id) || '') + ':' + String((unit && (unit.covers || [])).join(','))
+    + '|' + looksStamp(root) + '|' + (rows || []).map((r) => [r.no, r.shot, r.pic, r.line, r.note].join('~')).join('|');
   if (PROJECT_CACHE[MEMO_KEY]) return PROJECT_CACHE[MEMO_KEY];
   /* 库空就机械播种一次（场景 + 说话人），否则画布上连提示都没有 */
   if (!SEED_ONCE.has(root)) {
@@ -7617,6 +7755,16 @@ function refsForUnit(root, unit, rows) {
       }
       return "shots:" + inUnit.join(",");
     }
+    /*
+     * ★ 2026-12-09 修（用户：「我记得之前都能放画风参考图的啊」）。
+     *
+     * 画风元素 `shots` 为空时，`looksForUnit` 的解释是「全片都用这套画风」，可这里原来的
+     * 兜底是「按名字扫分镜文字」—— 而画风名**按规矩不能写进「画面内容」**（口径只写风格），
+     * 于是永远扫不到：老片能出现是因为老片的画风元素 shots 是满表（agent 报名册时写的 1..N），
+     * 新建片的画风元素是 `syncRefsFromNodes` 自动补的（`shots: []`）⇒ 画风参考图从来进不了
+     * 参考素材，只有口径文字进了提示词。现在跟 looksForUnit 对齐：空 shots = 全片命中。
+     */
+    if (kind === "look") return "look";
     return refHits(text, el) ? "name" : "";
   };
   /* 单元级 opt-out（D39）：这个单元明确不要某个主体的参考图 */
@@ -8442,6 +8590,7 @@ function storyboardRows(root, decl) {
  */
 function validateUnits(root, decl, units, model) {
   const rows = storyboardRows(root, decl);
+  const lookRoot = String(root || '');
   const errors = [];
   const warnings = [];
   const span = VIDEO_SPAN[model] || VIDEO_SPAN[DEFAULT_VIDEO_MODEL];
@@ -8519,14 +8668,20 @@ function validateUnits(root, decl, units, model) {
    * 只提醒不拦 —— 那是写法问题，不该挡住用户出片。
    */
   /*
-   * 画风：模型没有记忆，提示词里不带它就自己编一套。整组都没写只提醒（那是写法问题）。
+   * 画风（2026-12-09 重写）：分镜表里**没有「画风」列**了（2026-12-02 取消，画风文字改由
+   * 「单套画风 → 口径」节点传进提示词的【画风】段）。所以这条提醒只能看**片子有没有画风口径**，
+   * 不能再按 `r.look` 判 —— 那字段永远是空的，于是所有片子都被冤枉一条
+   * 「整张表都没写「画风」」，agent 照着去补一个不存在的格子（用户 2026-12-09 截图即此）。
+   * @param checkCtx 可选 `{ root }`：给了就去数这部片真有几套带文字的画风。
    */
-  const noLook = rows.filter((r) => !String(r.look || '').trim()).length;
-  if (rows.length && noLook === rows.length) {
+  if (lookRoot) {
+    let looksWithText = 0;
+    try { looksWithText = lookStylesOf(lookRoot).filter((x) => String(x.text || '').trim()).length; } catch { looksWithText = 0; }
+    if (!looksWithText) {
+      warnings.push('这部片还没有可用的画风口径 —— 加一个「画风」节点，在它下面的「口径」里写一句话（媒介 + 画风 + 色调 + 质感），提示词会带上它');
+    }
+  } else if (rows.length && rows.every((r) => !String(r.look || '').trim())) {
     warnings.push('整张表都没写「画风」—— 生成时会由模型自己编一套，建议至少按场戏补上');
-  } else if (noLook) {
-    /* 留空不等于继承（用户 2026-11-04 定）：空行在这一组里就是没画风 */
-    warnings.push('有 ' + noLook + ' 行「画风」是空的（留空不等于继承，程序不会替你补）—— 这些镜头生成时模型会自己编');
   }
   /*
    * 画风是**全片口径**（2026-11-10 用户：「画风就是一个基本全局的东西吧？在提示词里有单独一段」）：
@@ -12109,6 +12264,16 @@ function declStamp(root, decl) {
   add(join(root, DECL));
   /* 只有 sync.json 会影响过期判定；units/generation 每次状态都可能被重写，算进来会让缓存永远失效 */
   add(join(root, '.film', 'sync.json'));
+  /*
+   * ★ 2026-12-09 修（用户截图：绑了图，分镜「素材」格一直空着，重启才好）：
+   *
+   * 这一层的 stamp 原来只算「声明 + sync.json + 各节点 md」。**绑定和媒体不在里面** ——
+   * 于是只改了 refs.json（绑参考图、给元素写 shots）或 media.json（上传/生成图）时，
+   * 整个 stages 从缓存里原样端出来：素材格、提示词、@图片N 全部是旧的，只有重启才刷新。
+   * 这两个文件恰恰是"变了就必须重算"的东西，代价只有两次 stat，算进来。
+   */
+  add(join(root, '.film', 'refs.json'));
+  add(join(root, '.film', 'media.json'));
   const walk = (list) => {
     for (const nd of list || []) {
       for (const md of [].concat(nd.md || [])) {
@@ -15940,6 +16105,80 @@ function migrateProjectOnce(root) {
     trace('注册 /filmflow/library 抛出: ' + String((e && e.stack) || e));
   }
 
+  /* ---- /filmflow/style-library —— 全局画风库（2026-12-09 用户）----
+   *
+   * 一套画风 = 名字 + 一段口径 + 若干参考图；机制抄角色库：
+   *   GET  ?action=list | file&id&f
+   *   POST save / writeText / addFile / removeFile / delete / ingest / use
+   */
+  try {
+    ctx.effect(
+      () =>
+        webServer.register({
+          kind: 'exact',
+          path: '/filmflow/style-library',
+          handler: async (req, res) => {
+            const u = new URL(req.url || '/', 'http://x');
+            let body = {};
+            if (req.method === 'POST') {
+              if (!requireToken(req, res)) return;
+              try { body = JSON.parse((await readBody(req)) || '{}'); } catch { return sendJson(res, 400, { ok: false, error: '请求体不是 JSON' }); }
+            } else if (rejectNonGet(req, res)) return;
+
+            const action = String(req.method === 'POST' ? body.action : u.searchParams.get('action') || 'list');
+            try {
+              if (action === 'list') return sendJson(res, 200, listStyles());
+              if (action === 'file') {
+                const id = String(u.searchParams.get('id') || '');
+                const f = String(u.searchParams.get('f') || '');
+                const abs = styleFilePath(id, f);
+                if (!abs) return sendJson(res, 404, { ok: false, error: '没有这个文件' });
+                const ext = String(f).toLowerCase();
+                const type = /\.png$/.test(ext) ? 'image/png'
+                  : /\.(jpe?g)$/.test(ext) ? 'image/jpeg'
+                    : /\.webp$/.test(ext) ? 'image/webp' : 'application/octet-stream';
+                const buf = readFileSync(abs);
+                res.writeHead(200, { 'Content-Type': type, 'Content-Length': buf.length, 'Cache-Control': 'private, max-age=86400' });
+                res.end(buf);
+                return;
+              }
+              if (action === 'save') return sendJson(res, 200, saveStyle(body.card || body));
+              if (action === 'writeText') return sendJson(res, 200, writeStyleText(String(body.id || ''), String(body.text || '')));
+              if (action === 'addFile') {
+                const buf = Buffer.from(String(body.data || ''), 'base64');
+                const dir = join(process.env.TEMP || '.', 'ff-style-tmp');
+                mkdirSync(dir, { recursive: true });
+                const tmp = join(dir, 'up-' + Date.now() + '-' + Math.round(Math.random() * 1e6) + (extname(String(body.filename || '')) || '.png'));
+                writeFileSync(tmp, buf);
+                const j = addStyleFiles(String(body.id || ''), [{ abs: tmp, from: { project: '' } }]);
+                try { rmSync(tmp); } catch { /* 忽略 */ }
+                return sendJson(res, 200, j);
+              }
+              if (action === 'removeFile') return sendJson(res, 200, removeStyleFile(String(body.id || ''), String(body.file || '')));
+              if (action === 'delete') return sendJson(res, 200, deleteStyle(String(body.id || '')));
+              if (action === 'ingest') {
+                const root = discoverProjects(roots, explicit).find((r) => r.toLowerCase() === String(body.root || '').replace(/[\\/]+$/, '').toLowerCase());
+                if (!root) return sendJson(res, 400, { ok: false, error: 'root 不在已发现的项目里' });
+                return sendJson(res, 200, ingestStyleFromNode(root, String(body.node || '')));
+              }
+              if (action === 'use') {
+                const root = discoverProjects(roots, explicit).find((r) => r.toLowerCase() === String(body.root || '').replace(/[\\/]+$/, '').toLowerCase());
+                if (!root) return sendJson(res, 400, { ok: false, error: 'root 不在已发现的项目里' });
+                return sendJson(res, 200, useStyleInProject(root, String(body.cardId || ''), String(body.at || '')));
+              }
+              return sendJson(res, 400, { ok: false, error: '不认识的 action：' + action });
+            } catch (e) {
+              return sendJson(res, 400, { ok: false, error: String((e && e.message) || e) });
+            }
+          },
+        }),
+      'filmflow: /filmflow/style-library',
+    );
+    trace('已注册路由 /filmflow/style-library');
+  } catch (e) {
+    trace('注册 /filmflow/style-library 抛出: ' + String((e && e.stack) || e));
+  }
+
   /* ---- /filmflow/edit —— 剪辑节点（2026-11-30）
    *
    * 用户定的口径：分镜表 + 生成单元 + 素材都是现成的，**不做任何分析**，
@@ -18009,7 +18248,7 @@ const pBool = (desc) => ({ type: 'boolean', description: desc });
           '**≥4 秒的镜各自成组，不要并**：并了只会让一次失败重做更多、也更容易漂（单元里出现两个以上 ≥4 秒的镜会被校验拒绝）。',
           '',
           '**表格改过（增行/删行/改镜号/改台词）就要重交一次 units**：units 必须覆盖全表，没分组的镜头生成不了（2026-11-09 用户定的硬规矩）。',
-          '**画风列**：每份提示词都要把这一组的画风带上（模型没有记忆）；同一单元口径一致就写一行，逐镜不同才按镜头列。',
+          '**画风**：不用点名，也**不在分镜表里**（表里没有画风列，2026-12-02 取消）—— 提示词的【画风】段来自「画风节点 → 口径」节点的正文，画风参考图由程序自动带上；要让某套画风只管某几个镜，就在 elements 里给那条画风写 `shots`。',
 
           '**参考素材（elements）**：图只能由用户在画布上绑 —— 你不知道“哪个元素对应哪张图”，那是用户绑的。但**图本身你看得到**：任何 .png/.jpg/.webp/.gif 都直接用 read_image 打开看（filmflow_node 报告的「成片：」就是绝对路径；参考素材给相对路径时拼在这部片的绝对目录后面）。**不许再说“我看不到图里的像素”** —— 看不到就先用 read_image 看。你要做的是把“这一镜需要哪些元素的参考图”列出来：',
           '`elements:[{name:"角色名",kind:"person",aliases:["别名"],shots:["1","2"]},{name:"场景名",kind:"scene",aliases:["别名"],shots:["1","2"]}]`。',
@@ -18048,7 +18287,7 @@ const pBool = (desc) => ({ type: 'boolean', description: desc });
           '**什么时候重划**：分镜增删或改了时长/场景之后，只重算受影响的相邻组，不要整体重排；用户手动调过的组不要动。',
           '',
           '**提示词不用你写（2026-11-15 起完全程序化）**：每个单元点 ▶ 发出去的那份，由程序按分镜表的列逐段拼 ——',
-          '`【生成目标】`（场景 / 主体 / 首尾事件）→ `【画风】`（画风列）→ `【参考素材职责】`（@图片N、@音频N 都由程序编号）→ `【主体与关系】` → `【事件脚本】`（**整数秒时间轴**，秒数按各镜时长累加）→ `【保持一致】`（同场景 / 同脸同衣 / 备注列的硬要求）。',
+          '`【生成目标】`（场景 / 主体 / 首尾事件）→ `【画风】`（画风节点的口径）→ `【参考素材职责】`（@图片N、@音频N 都由程序编号）→ `【主体与关系】` → `【事件脚本】`（**整数秒时间轴**，秒数按各镜时长累加）→ `【保持一致】`（同场景 / 同脸同衣 / 备注列的硬要求）。',
           '所以要改提示词，就改**分镜表那几列**：画面内容 / 台词 / 备注 / 画风。传到 prompts 里的稿**不落盘、也不发出去**（只拿来回你一句哪里不合格）。',
           '`【事件脚本】` 里**永远不出现「镜头N：」**（那是 2.0 的写法）：2.5 只认 `0-3s：景别，机位，动作`。你手写「镜头1：…」会被判不合格并按表格重算。',
           '台词写进表格的台词列就行（程序会包成 `{}`）；音效 `<>`、音乐 `()`、字幕 `【】` 这些记号在表格里照写，程序原样带过去。',

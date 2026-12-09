@@ -67,7 +67,7 @@ async function main() {
   const env = {
     ...process.env,
     DSH_HOME: join(STANDALONE, 'dsh-home'),
-    FILMFLOW_ROOTS: '<片库根>',
+    FILMFLOW_ROOTS: 'E:\\filmflow',
     DSH_FILMFLOW_TRACE: '',           // 静默，别干扰
     FILMFLOW_IDLE_EXIT_MIN: '0',
   };

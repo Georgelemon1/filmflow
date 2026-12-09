@@ -15,6 +15,13 @@
 #   FilmFlow.exe 一起死。没死透时，新实例会走 server.mjs 的「端口被占 → 只开个窗」分支，
 #   于是 ping 立刻通、看起来重启成功，实际仍是老服务在响。
 #   ⇒ 现在按端口找属主：先收掉它和漏网的 node，起完再核对属主确实换了，否则报错退出 5。
+#
+# ★ 2026-12-09 加 -Migrate：数据迁移只能在**片场停着**的时候动项目目录（实测运行时改目录
+#   会把服务搞崩）。用法：
+#     ffrestart.ps1 -Migrate "E:\...\migrate-xxx.mjs"
+#   停完、端口空出来之后跑这个 node 脚本；它非 0 退出就不启动，避免半迁移状态下开机。
+
+param([string]$Migrate = '')
 
 $ErrorActionPreference = 'Stop'
 $lock = Join-Path $env:LOCALAPPDATA 'FilmFlow\.restart.lock'
@@ -56,6 +63,17 @@ try {
     $handle.Write($bytes, 0, $bytes.Length)
     $handle.Flush()
 
+    # 部署前的闸：浏览器半边加载不了的话，重启只会把整个界面变成 "Failed to load plugins"。
+    # 2026-12-09 踩过一次（client.js 多一个括号）⇒ 现在就查，不过就不停片场。
+    $bundleCheck = Join-Path $PSScriptRoot 'check-client-bundle.mjs'
+    if (Test-Path $bundleCheck) {
+        & node $bundleCheck
+        if ($LASTEXITCODE -ne 0) {
+            Write-Host "✗ client.js 自检没过 —— 不重启（片场还在跑旧版，先修 client.js）"
+            exit 8
+        }
+    }
+
     $oldPid = Get-ServerPid
     Write-Host "· 停片场…（当前 3210 属主 pid=$oldPid）"
     Get-Process FilmFlow -ErrorAction SilentlyContinue | Stop-Process -Force
@@ -71,6 +89,17 @@ try {
         Start-Sleep -Milliseconds 500
     }
     if (Get-ServerPid) { Write-Host "✗ 3210 还被占着，停不掉"; exit 5 }
+
+    if ($Migrate) {
+        if (-not (Test-Path $Migrate)) { Write-Host "✗ 迁移脚本不存在：$Migrate"; exit 7 }
+        Write-Host "· 片场已停，跑迁移：$Migrate"
+        & node $Migrate
+        if ($LASTEXITCODE -ne 0) {
+            Write-Host "✗ 迁移失败（exit $LASTEXITCODE）—— 不启动片场，先修脚本"
+            exit 7
+        }
+        Write-Host "· 迁移完成"
+    }
 
     if (-not (Test-Path $exe)) { Write-Host "✗ 找不到 $exe"; exit 3 }
     Write-Host "· 起片场…"

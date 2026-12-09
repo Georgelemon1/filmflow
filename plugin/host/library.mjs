@@ -648,3 +648,133 @@ export function removeCardNodeFile(id, nodeId, rel, kind) {
   writeCard(dir, card);
   return { ok: true, card };
 }
+
+/* ══════════════════════════════════════════════════════════════════════
+ * 画风库（2026-12-09 用户：「在素材库里面再建一个画风库，机制与角色库基本相同」）
+ *
+ * 一套画风 = 名字 + 一段口径（文字）+ 若干参考图。目录：
+ *   %LOCALAPPDATA%\FilmFlow\library\styles\<卡id>\
+ *     card.json     名字 / 图清单 / 来源
+ *     画风.md       口径正文（跟片里的「口径」节点同构：就是一段话）
+ *     images\…
+ * ══════════════════════════════════════════════════════════════════════ */
+export const STYLE_DIR = join(LIB_ROOT, 'styles');
+const STYLE_TEXT = '画风.md';
+const ensureStyles = () => { mkdirSync(STYLE_DIR, { recursive: true }); };
+
+/** 卡里的文件路径（只许 images/ 下，防目录穿越）。 */
+export function styleFilePath(id, f) {
+  const dir = join(STYLE_DIR, String(id || ''));
+  const rel = String(f || '').replace(/\\/g, '/');
+  if (!rel || rel.includes('..') || rel.startsWith('/')) return null;
+  const abs = join(dir, ...rel.split('/'));
+  return existsSync(abs) ? abs : null;
+}
+
+export function styleTextOf(card) {
+  const id = String((card && card.id) || '');
+  try { return readFileSync(join(STYLE_DIR, id, STYLE_TEXT), 'utf8'); } catch { return String((card && card.text) || ''); }
+}
+
+export function writeStyleText(id, text) {
+  const dir = join(STYLE_DIR, String(id || ''));
+  if (!existsSync(join(dir, 'card.json'))) throw new Error('没有这套画风：' + id);
+  writeFileSync(join(dir, STYLE_TEXT), String(text || ''), 'utf8');
+  const card = readCard(dir);
+  if (card) { card.updatedAt = new Date().toISOString(); writeCard(dir, card); }
+  return { ok: true, text: String(text || '') };
+}
+
+/** 列全部画风卡（按更新时间倒序）。 */
+export function listStyles() {
+  ensureStyles();
+  const out = [];
+  let ents = [];
+  try { ents = readdirSync(STYLE_DIR, { withFileTypes: true }); } catch { /* 空库 */ }
+  for (const e of ents) {
+    if (!e.isDirectory()) continue;
+    const dir = join(STYLE_DIR, e.name);
+    const card = readCard(dir);
+    if (!card) continue;
+    card.id = e.name;
+    card.dir = dir;
+    card.text = styleTextOf(card);
+    out.push(card);
+  }
+  out.sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
+  return { ok: true, root: STYLE_DIR, items: out };
+}
+
+/** 新建 / 更新一套画风（同名并进去，跟角色卡一致）。 */
+export function saveStyle(p) {
+  ensureStyles();
+  const name = String((p && p.name) || '').trim() || '未命名';
+  let id = String((p && p.id) || '').trim();
+  let card = null;
+  let dir = '';
+  if (id) { dir = join(STYLE_DIR, id); card = readCard(dir); }
+  if (!card) {
+    const same = listStyles().items.find((x) => String(x.name || '').trim() === name);
+    if (same) { id = same.id; dir = join(STYLE_DIR, id); card = readCard(dir); }
+  }
+  if (!card) {
+    id = slug(name) + '-' + Date.now().toString(36);
+    dir = join(STYLE_DIR, id);
+    card = { id, name, images: [], from: (p && p.from) || null, at: new Date().toISOString() };
+  }
+  if (p && p.name !== undefined) card.name = safeText(p.name) || card.name;
+  if (p && p.from) card.from = p.from;
+  card.updatedAt = new Date().toISOString();
+  writeCard(dir, card);
+  if (p && typeof p.text === 'string') writeFileSync(join(dir, STYLE_TEXT), String(p.text), 'utf8');
+  else if (!existsSync(join(dir, STYLE_TEXT))) writeFileSync(join(dir, STYLE_TEXT), '', 'utf8');
+  return { ok: true, card: { ...card, dir, text: styleTextOf(card) } };
+}
+
+/** 把图复制进这套画风（按 sha 去重）。 */
+export function addStyleFiles(id, files) {
+  const dir = join(STYLE_DIR, String(id || ''));
+  const card = readCard(dir);
+  if (!card) throw new Error('没有这套画风：' + id);
+  const added = [];
+  const skipped = [];
+  const imgs = Array.isArray(card.images) ? card.images : (card.images = []);
+  for (const f of files || []) {
+    const abs = String((f && f.abs) || '');
+    if (!abs || !existsSync(abs)) { skipped.push({ src: abs, why: '文件不存在' }); continue; }
+    if (!MEDIA_EXT.test(abs)) { skipped.push({ src: abs, why: '不是图片' }); continue; }
+    const sha = sha256(abs);
+    if (imgs.some((x) => x.sha === sha)) { skipped.push({ src: abs, why: '这张图已经在里面' }); continue; }
+    const ext = (extname(abs) || '.png').toLowerCase();
+    const name = sha.slice(0, 8) + ext;
+    mkdirSync(join(dir, 'images'), { recursive: true });
+    copyFileSync(abs, join(dir, 'images', name));
+    const rec = { file: 'images/' + name, sha, at: new Date().toISOString(), from: (f && f.from) || null };
+    imgs.push(rec);
+    added.push(rec);
+  }
+  card.updatedAt = new Date().toISOString();
+  writeCard(dir, card);
+  return { ok: true, added: added.length, skipped, card };
+}
+
+/** 删掉卡里的一张图。 */
+export function removeStyleFile(id, rel) {
+  const dir = join(STYLE_DIR, String(id || ''));
+  const card = readCard(dir);
+  if (!card) throw new Error('没有这套画风：' + id);
+  const clean = String(rel || '');
+  card.images = (card.images || []).filter((x) => String(x.file) !== clean);
+  try { removePath(join(dir, ...clean.split('/'))); } catch { /* 忽略 */ }
+  card.updatedAt = new Date().toISOString();
+  writeCard(dir, card);
+  return { ok: true, card };
+}
+
+/** 删一整套画风。 */
+export function deleteStyle(id) {
+  const dir = join(STYLE_DIR, String(id || ''));
+  if (!existsSync(join(dir, 'card.json'))) throw new Error('没有这套画风：' + id);
+  removePath(dir);
+  return { ok: true };
+}

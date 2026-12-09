@@ -14,7 +14,7 @@
  *     · 用户说话时 spawn `dsh --profile headless --json`，读它的事件流
  *     · 对话存 `.film/chat.json`，页面轮询就能看到
  *   实测：工具调用 filmflow_board + filmflow_node ✓
- *         回复「我是这部《示例片2》的制作助手。1.1 人物下面共有 2 个角色：某角色、某角色」✓
+ *         回复「我是这部《测试2》的制作助手。1.1 人物下面共有 2 个角色：周衍、苏晚」✓
  *
  * ── 本插件为支持独立版做的四处改动 ──
  *   1. `inject` 去掉 `webServer`（headless 没有它会永远 pending）
@@ -24,8 +24,8 @@
  *   3. `isAgentScope`（没有 webServer 就是 agent 作用域）⇒ 调
  *      `restrict({allow:[四把]})` 把核心工具（read/write/pwsh/glob/…）全挡掉 ✓
  *   4. `pickProjects` 兜底读 `FILMFLOW_PROJECT` 环境变量 ——
- *      否则 headless 下它一次看到全部项目、会张冠李戴（实测答成"新片…某角色、某角色、医生"，
- *      那是《示例片》的人物 ✗）
+ *      否则 headless 下它一次看到全部项目、会张冠李戴（实测答成"新片…陈默、江屹、医生"，
+ *      那是《测试》的人物 ✗）
  *   5. 导出数据层与页面函数，给 `standalone/main.mjs` 复用
  *
  * ── 顺手修的 ──

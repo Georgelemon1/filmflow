@@ -13,7 +13,7 @@
  *   C 现有片子：已落盘的子节点不在白名单 → 只报"遗留"（警告，不算失败）
  *
  * 用法：
- *   node plugins/dsh-filmflow/tools/rule-audit.mjs                 # 默认扫 <片库根>
+ *   node plugins/dsh-filmflow/tools/rule-audit.mjs                 # 默认扫 E:\filmflow
  *   node plugins/dsh-filmflow/tools/rule-audit.mjs D:\片子 --quiet  # 只输出总数
  *
  * 退出码：0 = A/B 无错（C 有警告也算 0）；1 = A/B 有错。
@@ -41,7 +41,7 @@ const {
 const argv = process.argv.slice(2);
 const quiet = argv.includes('--quiet');
 const roots = argv.filter((a) => !a.startsWith('--'));
-const FILMS = roots[0] || '<片库根>';
+const FILMS = roots[0] || 'E:\\filmflow';
 const TPL_FILE = fileURLToPath(new URL('../templates.json', import.meta.url));
 
 const raw = JSON.parse(readFileSync(TPL_FILE, 'utf8'));

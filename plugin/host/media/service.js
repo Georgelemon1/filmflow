@@ -165,16 +165,49 @@ export function createMediaService(opts) {
      * 但画布上一点变化都没有 —— 因为 state 的 `media.latest` **只从 assets.json 算**
      * （`latestOf(items, key)`），手放的那张图根本没人读。
      * ⇒ 这里把 media.json 里 manual 的那条也纳入，取 `at` 更新的那个。
+     *
+     * ★ 2026-12-08 用户定规则：「无论是在画布上生成的，还是我从本地挂上去的，只展示最新的。」
+     * 候选 = 生成成品（assets.json）＋ 手选的当前图（media.json.latest）＋ 挂上去的图
+     * （media.json.images[]），取**真实时间**最大的那个。
+     * legacy 条目要用**文件 mtime**：旧数据导入时 `at` 被写成了"导入那一刻"，
+     * 直接比时间会把很久以前挂的图排到新成品后面（唐老板的围裙三视图就是被这么盖掉的）。
      */
     let manualMap = {};
     try { manualMap = JSON.parse(readFileSync(join(root, '.film', 'media.json'), 'utf8')) || {}; } catch { manualMap = {}; }
+    const normRel = (s) => String(s || '').replace(/\\/g, '/').replace(/^\.\//, '').replace(/^\/+/, '');
+    const fileMs = (rel) => {
+      try { return statSync(join(root, normRel(rel))).mtimeMs || 0; } catch { return 0; }
+    };
+    const atMs = (rec) => {
+      const t = Date.parse(String((rec && rec.at) || ''));
+      const ms = Number.isFinite(t) ? t : 0;
+      if (rec && String(rec.by || '') === 'legacy') {
+        const f = fileMs(rec.src);
+        if (f) return f;
+      }
+      return ms;
+    };
+    const newestOf = (cands) => {
+      let best = null;
+      let bestMs = -1;
+      for (const c of cands) {
+        if (!c || !c.src) continue;
+        const ms = atMs(c);
+        if (ms > bestMs) { best = c; bestMs = ms; }
+      }
+      return best;
+    };
     const walk = (n) => {
       if (n && n.kind === 'media') {
-        const last = latestOf(items, n.key);
-        const manRec = manualMap[String(n.key)];
-        const man = manRec && manRec.latest && manRec.latest.src ? manRec.latest : null;
-        const useMan = man && (!last || String(man.at || '') > String(last.at || ''));
-        n.media = { ...(n.media || {}), latest: useMan ? man : (last || null), status: (jobs.get(jobId(root, n.key)) || {}).status || 'idle' };
+        const rec = manualMap[String(n.key)];
+        const gen = latestOf(items, n.key);
+        const man = rec && rec.latest && rec.latest.src ? { ...rec.latest, ref: false } : null;
+        const refs = (rec && Array.isArray(rec.images) ? rec.images : [])
+          .map((im) => (typeof im === 'string' ? { src: im, by: 'legacy' } : im))
+          .filter((im) => im && im.src)
+          .map((im) => ({ ...im, ref: true }));
+        const pick = newestOf([gen, man, ...refs].filter(Boolean));
+        n.media = { ...(n.media || {}), latest: pick || null, status: (jobs.get(jobId(root, n.key)) || {}).status || 'idle' };
         const job = jobs.get(jobId(root, n.key));
         if (job) n.media.status = job.status, n.media.progress = job.progress || '';
       }

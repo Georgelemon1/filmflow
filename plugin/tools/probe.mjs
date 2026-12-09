@@ -78,8 +78,8 @@ try {
 console.log('\n' + (bad === 0 ? '两条路由都通 ✓' : bad + ' 条不通 ✗'));
 if (bad !== 0) {
   console.log('\n排查顺序：');
-  console.log('  1. ~\\.dsh\\filmflow-trace.log  —— apply() 有没有跑到');
-  console.log('  2. ~\\.dsh\\dsh-web.log.err      —— 找 "did not activate"');
+  console.log('  1. C:\\Users\\PC\\.dsh\\filmflow-trace.log  —— apply() 有没有跑到');
+  console.log('  2. C:\\Users\\PC\\.dsh\\dsh-web.log.err      —— 找 "did not activate"');
 }
 /*
  * 用 process.exitCode 而不是 process.exit()：在 Windows 上，fetch 的句柄还没关完

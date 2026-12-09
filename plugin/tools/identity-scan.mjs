@@ -7,7 +7,7 @@
  *   · 新建/迁移之后，确认没有落下非法位置。
  *
  * 用法：
- *   node plugins/dsh-filmflow/tools/identity-scan.mjs            # 默认扫 <片库根>
+ *   node plugins/dsh-filmflow/tools/identity-scan.mjs            # 默认扫 E:\filmflow
  *   node plugins/dsh-filmflow/tools/identity-scan.mjs D:\片子     # 换目录
  *   node plugins/dsh-filmflow/tools/identity-scan.mjs --quiet    # 只输出总数
  *
@@ -26,7 +26,7 @@ const { identityOfTemplate, identityOfTitle, checkIdentityPlacement } = RULES;
 const argv = process.argv.slice(2);
 const quiet = argv.includes('--quiet');
 const roots = argv.filter((a) => !a.startsWith('--'));
-const ROOT = roots[0] || '<片库根>';
+const ROOT = roots[0] || 'E:\\filmflow';
 
 /** 一个节点的身份（模板优先，标题兜底）。 */
 const identityOf = (raw) =>

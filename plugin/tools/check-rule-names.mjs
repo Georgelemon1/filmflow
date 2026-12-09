@@ -92,6 +92,11 @@ try {
   const { LEGACY_TITLES } = await import(pathToFileURL(join(PLUGIN, 'host', 'node-rules.js')).href);
   for (const t of Object.keys(LEGACY_TITLES || {})) STOP.add(t);
 } catch { /* 读不到就不豁免 */ }
+/*
+ * 2026-12-08：`人物·单人` 是改名前的结构名（模板已删、老片节点还叫这个），
+ * migrate-module 的代码里还得拿它做一次"是不是占位标题"的比较 —— 同样不是私有素材。
+ */
+STOP.add('人物·单人');
 
 /**
  * 素材名清单：从每部片的 refs.json（元素库）＋ project.json 里的主体节点标题现取。
@@ -217,6 +222,11 @@ for (const abs of sharedFiles) {
     }
   }
   for (const n of assetNames) {
+    /*
+     * 结构名（当前模板标题、改名前的旧标题）不是谁的私有素材 ——
+     * 2026-12-08：`人物·单人` 改名后仍要留在代码里给老片兜底，却被当成"别人的素材名"报了。
+     */
+    if (STOP.has(n)) continue;
     let i = 0;
     while ((i = text.indexOf(n, i)) !== -1) {
       /* 素材名也得看边界：「店里」这种会撞上「咖啡店里」「餐厅里」 —— 前后挨着汉字就不算 */

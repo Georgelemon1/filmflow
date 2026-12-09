@@ -11,8 +11,8 @@
 import { readFileSync, existsSync } from 'node:fs';
 
 const BASE = 'http://127.0.0.1:3080';
-const TRACE = '~\\.dsh\\filmflow-trace.log';
-const REAL_ROOT = '<工作区根>';
+const TRACE = 'C:\\Users\\PC\\.dsh\\filmflow-trace.log';
+const REAL_ROOT = 'E:\\deepseek harness workspace1';
 
 let bad = 0;
 let good = 0;

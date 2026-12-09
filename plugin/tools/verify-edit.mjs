@@ -41,7 +41,7 @@ try {
 
   const abs = join(root, '设定', '事实层.md');
   mkdirSync(join(root, '设定'), { recursive: true });
-  const withHead = '# 事实层\n\n某角色做过十二年校准师。\n';
+  const withHead = '# 事实层\n\n周衍做过十二年校准师。\n';
 
   // ── ① whole 模式：正文自带标题 → 不该再加一个 ──────────────────────
   writeFileSync(abs, withHead, 'utf8');
@@ -58,7 +58,7 @@ try {
 
   // ── ③ whole 模式：正文不带标题 → 补回原有标题（这条行为要保住）────
   writeFileSync(abs, withHead, 'utf8');
-  applyEdit(root, { src: '设定/事实层.md', whole: true, title: '事实层', via: 'md', text: '某角色做过十二年校准师。\n' });
+  applyEdit(root, { src: '设定/事实层.md', whole: true, title: '事实层', via: 'md', text: '周衍做过十二年校准师。\n' });
   got = readFileSync(abs, 'utf8');
   ok('whole：正文不带标题时补回 1 个标题', countHead(got, '# 事实层') === 1, '实际 ' + countHead(got, '# 事实层') + ' 个');
   ok('whole：正文内容没丢', got.includes('十二年校准师'), got.slice(0, 80));
@@ -82,14 +82,14 @@ try {
   // ── ⑥ 结构化写回：正文以 `## 条目` 开头时，文件的 `# 大标题` 必须留着 ──
   //
   // 这条抓过一次"修过头"：一开始我见到标题就跳过，结果 list/table 形态写回时
-  // （渲染出来以 `## 某角色` 开头）把文件的 `# 人物` 大标题吞掉了 ✗
+  // （渲染出来以 `## 唐老板` 开头）把文件的 `# 人物` 大标题吞掉了 ✗
   // 正确规则是"**同一个标题**才跳过"。
   const abs3 = join(root, '设定', '人物表.md');
-  writeFileSync(abs3, '# 人物\n\n## 某角色\n\n旧内容\n', 'utf8');
-  applyEdit(root, { src: '设定/人物表.md', whole: true, title: '人物表', via: 'md', text: '## 某角色\n\n新内容\n' });
+  writeFileSync(abs3, '# 人物\n\n## 唐老板\n\n旧内容\n', 'utf8');
+  applyEdit(root, { src: '设定/人物表.md', whole: true, title: '人物表', via: 'md', text: '## 周衍\n\n新内容\n' });
   got = readFileSync(abs3, 'utf8');
   ok('whole：以 ## 开头的结构化正文保留 # 大标题', got.trimStart().startsWith('# 人物'), got.slice(0, 40).replace(/\n/g, '|'));
-  ok('whole：结构化正文本身写进去了', got.includes('## 某角色') && got.includes('新内容'), got.slice(0, 60).replace(/\n/g, '|'));
+  ok('whole：结构化正文本身写进去了', got.includes('## 周衍') && got.includes('新内容'), got.slice(0, 60).replace(/\n/g, '|'));
 } finally {
   try { rmSync(root, { recursive: true, force: true }); } catch { /* 忽略 */ }
 }

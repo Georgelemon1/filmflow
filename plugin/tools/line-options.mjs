@@ -61,7 +61,7 @@ const sample = project
       {
         label: '1 设计故事', kind: 'stage',
         kids: [
-          { label: '1.1 人物', kind: 'stage', kids: [{ label: '某角色', kind: 'leaf' }, { label: '某角色', kind: 'leaf' }] },
+          { label: '1.1 人物', kind: 'stage', kids: [{ label: '周衍', kind: 'leaf' }, { label: '苏晚', kind: 'leaf' }] },
           { label: '1.2 世界观', kind: 'stage', kids: [{ label: '记忆校验是强制的', kind: 'leaf' }, { label: '与备份对不上会被标红', kind: 'leaf' }] },
           { label: '1.3 事实层', kind: 'stage', kids: [] },
         ],

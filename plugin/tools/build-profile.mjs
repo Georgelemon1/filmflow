@@ -340,7 +340,7 @@ function build() {
           - id: time-context
             name: '@deepseek-ai/dsh-time-context'
           # ── 压缩（2026-11-12 加）────────────────────────────────────────
-          # 现场：示例5 的会话涨到 66.5 万 tokens，下一次请求 = 665640 + 384000
+          # 现场：测试5 的会话涨到 66.5 万 tokens，下一次请求 = 665640 + 384000
           # 超过 1M 窗口 ⇒ 报 CONTEXT_WINDOW_EXCEEDED，agent 直接不能干活。
           # 片场原来一条压缩都没挂（官方默认那套里才有）⇒ 上下文只涨不降。
           #

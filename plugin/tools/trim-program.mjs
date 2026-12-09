@@ -12,7 +12,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-const WS = '<工作区根>';
+const WS = 'E:\\deepseek harness workspace1';
 const PLUG = path.join(WS, 'plugins', 'dsh-filmflow');
 const TRASH = path.join(WS, '_trash', '2026-11-27-program-trim');
 const LOCALAPPDATA = process.env.LOCALAPPDATA;

@@ -11,8 +11,8 @@
 //   4. 重算编号（工序 1..N，子节点 1.1 / 1.2 …）；key 一律不动
 //
 // 用法：
-//   node tools/promote-facts.mjs --root "<片库根>\示例2" --dry
-//   node tools/promote-facts.mjs --root "<片库根>\示例2"
+//   node tools/promote-facts.mjs --root "E:\filmflow\测试2" --dry
+//   node tools/promote-facts.mjs --root "E:\filmflow\测试2"
 
 import { readFileSync, writeFileSync, copyFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';

@@ -49,7 +49,7 @@ const fakeCtx = {
   },
   tools: { register: () => () => {} },
 };
-apply(fakeCtx, { roots: ['<工作区根>'] });
+apply(fakeCtx, { roots: ['E:/deepseek harness workspace1'] });
 
 /* ---------- 调一个页面路由，拿回 HTML ---------- */
 function fetchPage(path, url) {

@@ -7,7 +7,7 @@
  * （dsh-client-modules/lib/index.js:971），所以必须从载荷里拿到真实 URL。
  *
  * 步骤：
- *   1. 从 ~\.dsh\dsh-web.log 读启动令牌
+ *   1. 从 C:\Users\PC\.dsh\dsh-web.log 读启动令牌
  *   2. GET /?token=… 拿签名 cookie（authorizeIndex 会写 cookie 并重定向到 ./）
  *   3. 带 cookie GET / → 取 index.html
  *   4. 在 HTML 里找 'dsh-filmflow' 与其 bundle URL
@@ -19,7 +19,7 @@
 import { readFileSync } from 'node:fs';
 
 const base = process.argv[2] || 'http://127.0.0.1:3080';
-const LOG = '~\\.dsh\\dsh-web.log';
+const LOG = 'C:\\Users\\PC\\.dsh\\dsh-web.log';
 const PKG = 'dsh-filmflow';
 
 let bad = 0;

@@ -24,7 +24,7 @@ import { pathToFileURL } from 'node:url';
 import { existsSync } from 'node:fs';
 
 const DSH_TOOLS =
-  '<工作区根>\\.dsh-new\\0.1.7-rc.2\\node_modules\\@deepseek-ai\\dsh-tools\\lib\\index.js';
+  'E:\\deepseek harness workspace1\\.dsh-new\\0.1.7-rc.2\\node_modules\\@deepseek-ai\\dsh-tools\\lib\\index.js';
 
 let bad = 0;
 let good = 0;
@@ -82,7 +82,7 @@ const { apply } = await import('../index.js');
         },
       },
     },
-    { roots: ['<工作区根>\\plugins\\dsh-filmflow\\tools\\fixture'] },
+    { roots: ['E:\\deepseek harness workspace1\\plugins\\dsh-filmflow\\tools\\fixture'] },
   );
 
   check(tools.length === 7, '插件注册了 7 个工具（board / node / propose / apply / set_media / search / sync）', String(tools.length));

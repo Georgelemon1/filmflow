@@ -54,7 +54,7 @@ apply(
     },
     tools: { register: () => () => {} },
   },
-  { roots: ['<工作区根>'] },
+  { roots: ['E:/deepseek harness workspace1'] },
 );
 
 function pageHtml(path, url) {
@@ -166,7 +166,7 @@ const STATE = {
         { at: '2026-10-15T12:34:00.000Z', who: 'plugin', text: '【片场插件】用户在画布上改了 1.3' },
         { at: '2026-10-15T12:36:00.000Z', who: 'user', text: '事实层我写完了，你看看下游' },
       ],
-      agentMsgs: [{ role: 'assistant', text: '我看了 1.4，某角色的知情状态跟事实层对不上，提了一条提案。' }],
+      agentMsgs: [{ role: 'assistant', text: '我看了 1.4，唐老板的知情状态跟事实层对不上，提了一条提案。' }],
       stages: [
         {
           kind: 'stage',
@@ -225,7 +225,7 @@ function runPage(label, path, url, assertions) {
               node: '1.4',
               nodeTitle: '认知层',
               src: '设定/认知层.md',
-              why: '某角色的知情状态跟事实层对不上',
+              why: '唐老板的知情状态跟事实层对不上',
               after: 'x'.repeat(120),
               status: 'pending',
             },
@@ -293,7 +293,7 @@ await runPage('第二页 · 大画布（真跑）', '/filmflow/project', '/filmf
   check(feedText.includes('已解锁'), '授权条挪进转录了');
   check(feedText.includes('解锁 board'), '有解锁 board 的按钮');
   check(feedText.includes('修改建议'), '提案卡挪进转录了');
-  check(feedText.includes('某角色'), '提案带上了它说的理由');
+  check(feedText.includes('唐老板'), '提案带上了它说的理由');
   check((dom.byId.get('bars').children || []).length === 0, '画布上方的条已经空了（不占画布）');
 
   const feed = dom.byId.get('lfeed');
@@ -306,7 +306,7 @@ await runPage('第二页 · 大画布（真跑）', '/filmflow/project', '/filmf
   check(aRows >= 1, '助手回答是独立一行（DSH 的 AssistantMarkdown 那种）', aRows + ' 行');
   check(sRows >= 1, '插件叫它的记录折叠成小字行（DSH 的 tool/context 行那种）', sRows + ' 行');
   const aText = collectText(feed, []).join(' | ');
-  check(aText.includes('某角色的知情状态'), 'Agent 回话的正文渲染出来了');
+  check(aText.includes('唐老板的知情状态'), 'Agent 回话的正文渲染出来了');
   const mdNodes = [];
   const walkMd = (e) => { if (e && e.className === 'md') mdNodes.push(e); for (const c of (e && e.children) || []) walkMd(c); };
   walkMd(feed);

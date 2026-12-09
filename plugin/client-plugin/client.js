@@ -5887,6 +5887,23 @@ function openImageNodePicker(n, mode) {
 							});
 							ops.append(saveCardBtn);
 						}
+						/* 单套画风 → 画风库（2026-12-09 用户：画风库机制跟角色库基本相同） */
+						if (String(n.template || "") === "look-one") {
+							const saveStyleBtn = el("button", "ff-op", "入库");
+							saveStyleBtn.title = "存进画风库";
+							saveStyleBtn.addEventListener("click", async (ev) => {
+								ev.stopPropagation();
+								try {
+									const j = await post("/filmflow/style-library", {
+										action: "ingest",
+										root: n.root || current()?.root || "",
+										node: n.key || n.title || "",
+									});
+									showNote("已存入画风库：「" + String((j.card && j.card.name) || n.title || "") + "」", "ok");
+								} catch (e) { showNote("入库失败：" + String((e && e.message) || e), "warn"); }
+							});
+							ops.append(saveStyleBtn);
+						}
 					}
 					/* 角色模块（2026-12-08 原型）：文字块不是节点，是同一个 md 里的 ## 小节。
 					 * 「＋块」只往文件末尾补一节空标题，具体叫什么、写什么，点进去改。 */
@@ -6843,6 +6860,69 @@ function openImageNodePicker(n, mode) {
 				}, 0);
 			}
 
+			/**
+			 * 从画风库取一套画风（2026-12-09）：选一套，复制进这部片（口径 + 参考图）。
+			 * 弹在 ＋ 按钮旁边，列表只有缩略图 + 名字。
+			 */
+			async function openStylePicker(parent, anchor) {
+				closeLayer(".ff-tpl");
+				let items = [];
+				try {
+					const j = await (await fetch("/filmflow/style-library?action=list&t=" + Date.now(), { cache: "no-store", headers: { accept: "application/json" } })).json();
+					items = (j && j.items) || [];
+				} catch { items = []; }
+
+				const layer = el("div", "ff-tpl");
+				layer.append(el("div", "ff-tpl-hd", "画风库"));
+				const box = el("div", "ff-tpl-list");
+				layer.append(box);
+				for (const c of items) {
+					const b = el("button", "ff-tpl-it ff-cardpick");
+					const im = (Array.isArray(c.images) ? c.images : [])[0];
+					if (im && im.file) {
+						const img = el("img", "ff-cardpick-im");
+						img.src = "/filmflow/style-library?action=file&id=" + encodeURIComponent(c.id) + "&f=" + encodeURIComponent(String(im.file));
+						img.loading = "lazy";
+						img.alt = "";
+						b.append(img);
+					}
+					b.append(el("span", undefined, String(c.name || c.id)));
+					b.addEventListener("click", async (ev) => {
+						ev.stopPropagation();
+						closeLayer(".ff-tpl");
+						try {
+							await post("/filmflow/style-library", { action: "use", root: activeRoot(), at: parent.key || "", cardId: c.id });
+							await load();
+						} catch (e) {
+							showNote("取画风失败：" + String((e && e.message) || e), "warn");
+						}
+					});
+					box.append(b);
+				}
+				if (!items.length) box.append(el("div", "ff-tpl-empty", "画风库是空的"));
+				let r = anchor && anchor.getBoundingClientRect ? anchor.getBoundingClientRect() : null;
+				if (!r || !r.width || !r.height) {
+					const host = anchor && anchor.closest ? anchor.closest(".ff-node") : null;
+					r = host ? host.getBoundingClientRect() : null;
+				}
+				if (r) {
+					layer.style.left = Math.max(8, Math.min(r.right + 6, window.innerWidth - 230)) + "px";
+					layer.style.top = Math.max(8, Math.min(r.top, window.innerHeight - 120)) + "px";
+				} else {
+					layer.style.left = Math.max(8, window.innerWidth - 240) + "px";
+					layer.style.top = "64px";
+				}
+				document.body.append(layer);
+				setTimeout(() => {
+					const close = (ev) => {
+						if (ev && ev.target && ev.target.closest && ev.target.closest(".ff-tpl")) return;
+						closeLayer(".ff-tpl");
+						document.removeEventListener("mousedown", close, true);
+					};
+					document.addEventListener("mousedown", close, true);
+				}, 0);
+			}
+
 			async function openTplMenu(anchor, parent, at) {
 				closeLayer(".ff-tpl");
 				let list = TPL_CACHE;
@@ -6877,10 +6957,10 @@ function openImageNodePicker(n, mode) {
 					? list.filter((t) => canAdd.includes(String(t.id)))
 					: legalRole;
 				/*
-				 * 只有一个合法下位时，＋ **直接建**，不弹菜单（人物 → 角色模块 就是这种）。
-				 * 2026-12-09 例外：人物要弹菜单 —— 用户要两个选项：新建人物 / 从角色库取。
+				 * 只有一个合法下位时，＋ **直接建**，不弹菜单。
+				 * 2026-12-09 例外：人物 / 画风 要弹菜单 —— 两个选项：新建 / 从库里取。
 				 */
-				if (legal.length === 1 && String(parent.template || "") !== "character") {
+				if (legal.length === 1 && !["character", "look"].includes(String(parent.template || ""))) {
 					void addChildUnder(parent, legal[0]);
 					return;
 				}
@@ -6939,6 +7019,17 @@ function openImageNodePicker(n, mode) {
 					menu.append(fromLib);
 				}
 
+				/* 画风容器 ＋ 的第二个选项（2026-12-09）：新建画风 / 从画风库取 */
+				if (parentTpl === "look") {
+					const fromStyleLib = el("button", "ff-tpl-it", "从画风库取…");
+					fromStyleLib.title = "从画风库取";
+					fromStyleLib.addEventListener("click", (ev) => {
+						ev.stopPropagation();
+						void openStylePicker(parent, anchor);
+					});
+					menu.append(fromStyleLib);
+				}
+
 				const listBox = el("div", "ff-tpl-list");
 				menu.append(listBox);
 
@@ -6974,10 +7065,12 @@ function openImageNodePicker(n, mode) {
 						return;
 					}
 					for (const t of hit) {
-						/* 人物 ＋ 里的第一条读作「新建人物」，跟旁边「从角色库取…」正好是一对 */
+						/* 人物 / 画风 ＋ 里的第一条读作「新建…」，跟旁边「从…库取」正好是一对 */
 						const label = parentTpl === "character" && String(t.id) === "character-module"
 							? "新建角色"
-							: ((t.kind === "media" ? (t.mediaType === "video" ? "🎬 " : t.mediaType === "audio" ? "🔊 " : "🖼 ") : "") + (t.title || t.id));
+							: (parentTpl === "look" && String(t.id) === "look-one"
+								? "新建画风"
+								: ((t.kind === "media" ? (t.mediaType === "video" ? "🎬 " : t.mediaType === "audio" ? "🔊 " : "🖼 ") : "") + (t.title || t.id)));
 						const b = el("button", "ff-tpl-it", label);
 						if (t.note) b.title = t.note;
 						b.addEventListener("click", (ev) => {
@@ -10002,6 +10095,11 @@ function openImageNodePicker(n, mode) {
 			const [newCard, setNewCard] = react.useState("");
 			const [makingCard, setMakingCard] = react.useState(false);
 			const [cardMsg, setCardMsg] = react.useState("");
+			/* 画风库（2026-12-09 用户：「在素材库里面再建一个画风库」） */
+			const [styleItems, setStyleItems] = react.useState([]);
+			const [newStyle, setNewStyle] = react.useState("");
+			const [makingStyle, setMakingStyle] = react.useState(false);
+			const [styleMsg, setStyleMsg] = react.useState("");
 			const reload = () => setTick((t) => t + 1);
 
 			react.useEffect(() => {
@@ -10023,7 +10121,24 @@ function openImageNodePicker(n, mode) {
 					.then((x) => x.json())
 					.then((j) => { if (alive) setItems(j.items || []); })
 					.catch((e) => { if (alive) setErr(String((e && e.message) || e)); });
-				if (libTab !== "项目") {
+				if (libTab === "画风") {
+					/* 画风库：加载失败也重试几次（跟角色库同一个理由：启动初期宿主还没起好） */
+					let tries = 0;
+					const loadStyles = () => {
+						if (!alive) return;
+						fetch("/filmflow/style-library?action=list&t=" + Date.now(), { cache: "no-store", headers: { accept: "application/json" } })
+							.then((x) => x.json())
+							.then((j) => {
+								if (alive && j && j.ok === true && Array.isArray(j.items)) { setStyleItems(j.items); return; }
+								throw new Error("答复形状不对");
+							})
+							.catch(() => {
+								if (!alive) return;
+								if (tries++ < 5) setTimeout(loadStyles, 700);
+							});
+					};
+					loadStyles();
+				} else if (libTab !== "项目") {
 					/*
 					 * 会失败，而且失败得很难看：程序刚启动的 1–2 秒里宿主还没起好，
 					 * 列表请求打空 ⇒ 人物库显示「0 张卡」，用户以为卡丢了（2026-11-30 实测到两次）。
@@ -10055,6 +10170,173 @@ function openImageNodePicker(n, mode) {
 			}, [screen, tick, libTab]);
 
 			if (screen !== "assets") return null;
+			if (libTab === "画风") {
+				syncRailWidth();
+				const styleCover = (c) => {
+					const im = (Array.isArray(c.images) ? c.images : [])[0];
+					return im && im.file
+						? "/filmflow/style-library?action=file&id=" + encodeURIComponent(c.id) + "&f=" + encodeURIComponent(String(im.file))
+						: "";
+				};
+				const fetchStyles = () => fetch("/filmflow/style-library?action=list&t=" + Date.now(), { cache: "no-store", headers: { accept: "application/json" } })
+					.then((x) => x.json());
+				const reloadStyles = () => { fetchStyles().then((j) => { if (j && Array.isArray(j.items)) setStyleItems(j.items); }).catch(() => { /* 忽略 */ }); };
+				const openStyleEditor = (cardIn) => {
+					let card = cardIn;
+					const mask = el("div");
+					mask.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:99999;display:flex;align-items:center;justify-content:center";
+					const box = el("div");
+					box.style.cssText = "width:520px;max-height:86vh;overflow:auto;border-radius:12px;background:#1c1c20;color:#eee;padding:16px;display:flex;flex-direction:column;gap:10px";
+					mask.append(box);
+					const close = () => { try { document.body.removeChild(mask); } catch { /* 已关 */ } };
+					const nameInp = el("input");
+					nameInp.value = String(card.name || "");
+					nameInp.placeholder = "名字";
+					nameInp.style.cssText = "padding:7px 9px;border-radius:7px;border:1px solid rgba(255,255,255,.15);background:rgba(255,255,255,.06);color:#eee";
+					box.append(nameInp);
+					const ta = el("textarea");
+					ta.value = String(card.text || "");
+					ta.placeholder = "口径";
+					ta.rows = 6;
+					ta.style.cssText = "padding:8px;border-radius:7px;border:1px solid rgba(255,255,255,.15);background:rgba(255,255,255,.06);color:#eee;font:inherit;resize:vertical";
+					box.append(ta);
+					const pics = el("div");
+					pics.style.cssText = "display:flex;gap:8px;flex-wrap:wrap";
+					const renderPics = () => {
+						pics.innerHTML = "";
+						for (const im of (card.images || [])) {
+							const wrapEl = el("div");
+							wrapEl.style.cssText = "position:relative";
+							const img = el("img");
+							img.src = "/filmflow/style-library?action=file&id=" + encodeURIComponent(card.id) + "&f=" + encodeURIComponent(String(im.file));
+							img.style.cssText = "width:84px;height:84px;object-fit:cover;border-radius:8px;display:block";
+							const x = el("button", "ff-btn", "✕");
+							x.style.cssText = "position:absolute;right:-6px;top:-6px;width:20px;height:20px;border-radius:10px;font-size:10px;line-height:1;padding:0";
+							x.addEventListener("click", async () => {
+								try {
+									await post("/filmflow/style-library", { action: "removeFile", id: card.id, file: im.file });
+									const j = await fetchStyles();
+									const fresh = (j.items || []).find((y) => y.id === card.id);
+									if (fresh) card = fresh;
+									renderPics(); reloadStyles();
+								} catch (e) { showNote("删不掉：" + String((e && e.message) || e), "warn"); }
+							});
+							wrapEl.append(img, x);
+							pics.append(wrapEl);
+						}
+						if (!(card.images || []).length) pics.append(el("div", undefined, "还没有图"));
+					};
+					renderPics();
+					box.append(pics);
+					const file = el("input");
+					file.type = "file";
+					file.accept = "image/*";
+					file.multiple = true;
+					file.style.display = "none";
+					const addBtn = el("button", "ff-btn", "添加图");
+					addBtn.addEventListener("click", () => file.click());
+					file.addEventListener("change", async () => {
+						try {
+							for (const f of Array.from(file.files || [])) {
+								const data = await new Promise((res2, rej2) => {
+									const fr = new FileReader();
+									fr.onload = () => res2(String(fr.result || "").split(",")[1] || "");
+									fr.onerror = () => rej2(new Error("读文件失败"));
+									fr.readAsDataURL(f);
+								});
+								await post("/filmflow/style-library", { action: "addFile", id: card.id, filename: f.name, data });
+							}
+							const j = await fetchStyles();
+							const fresh = (j.items || []).find((y) => y.id === card.id);
+							if (fresh) card = fresh;
+							renderPics(); reloadStyles();
+						} catch (e) { showNote("加图失败：" + String((e && e.message) || e), "warn"); }
+					});
+					box.append(file, addBtn);
+					const row = el("div");
+					row.style.cssText = "display:flex;gap:8px;justify-content:flex-end;margin-top:4px";
+					const bDel = el("button", "ff-btn", "删除");
+					const bClose = el("button", "ff-btn", "关闭");
+					const bSave = el("button", "ff-btn p", "保存");
+					row.append(bDel, bClose, bSave);
+					box.append(row);
+					bClose.addEventListener("click", close);
+					mask.addEventListener("click", (ev) => { if (ev.target === mask) close(); });
+					bSave.addEventListener("click", async () => {
+						try {
+							await post("/filmflow/style-library", { action: "save", card: { id: card.id, name: nameInp.value.trim() || card.name, text: ta.value } });
+							reloadStyles(); close();
+						} catch (e) { showNote("没保存成：" + String((e && e.message) || e), "warn"); }
+					});
+					bDel.addEventListener("click", async () => {
+						if (!confirm("删掉这套画风？")) return;
+						try {
+							await post("/filmflow/style-library", { action: "delete", id: card.id });
+							reloadStyles(); close();
+						} catch (e) { showNote("删不掉：" + String((e && e.message) || e), "warn"); }
+					});
+					document.body.append(mask);
+				};
+				const createStyle = async () => {
+					const name = String(newStyle || "").trim();
+					if (!name) { setStyleMsg("先起个名字"); return; }
+					setMakingStyle(true);
+					setStyleMsg("");
+					try {
+						const j = await post("/filmflow/style-library", { action: "save", card: { name, text: "" } });
+						const c = j && j.card;
+						if (!c || !c.id) throw new Error("宿主没回卡片");
+						setNewStyle("");
+						setStyleItems((old) => [c].concat(old || []));
+						openStyleEditor(c);
+					} catch (e) {
+						setStyleMsg("没建成：" + String((e && e.message) || e));
+					}
+					setMakingStyle(false);
+				};
+				return h("div", { className: "ff-assets" },
+					h("div", { className: "ff-assets-bar" },
+						h("span", { className: "ff-docs-hd" }, "素材库"),
+						["项目", "角色", "画风"].map((tab) => h("button", {
+							key: "tab-" + tab,
+							className: "ff-btn" + (libTab === tab ? " p" : ""),
+							onClick: () => setLibTab(tab),
+						}, tab)),
+						h("span", { className: "ff-docs-meta" }, "画风库 · " + styleItems.length + " 套"),
+						h("span", { style: { flex: 1 } }),
+					),
+					h("div", { className: "ff-assets-new" },
+						h("div", { className: "ff-new" },
+							h("div", { className: "ff-new-row" },
+								h("input", {
+									className: "ff-new-name",
+									placeholder: "新画风名",
+									value: newStyle,
+									disabled: makingStyle,
+									onChange: (e) => setNewStyle(e.target.value),
+									onKeyDown: (e) => { if (e.key === "Enter") createStyle(); },
+								}),
+								h("button", {
+									className: "ff-btn p",
+									disabled: makingStyle,
+									onClick: createStyle,
+								}, makingStyle ? "建立中…" : "新建画风")),
+							styleMsg ? h("div", { className: "ff-msg" }, styleMsg) : null)),
+					h("div", { className: "ff-assets-grid" },
+						styleItems.length ? styleItems.map((c) => h("div", {
+							key: c.id,
+							className: "ff-asset-card",
+							onClick: () => openStyleEditor(c),
+						},
+							styleCover(c)
+								? h("img", { className: "im", src: styleCover(c), loading: "lazy" })
+								: h("div", { className: "im", style: { display: "flex", alignItems: "center", justifyContent: "center", color: "#777", fontSize: 12 } }, "（还没有图）"),
+							h("div", { className: "info" },
+								h("div", { className: "t" }, String(c.name || "")),
+								h("div", { className: "m" }, "图 " + (c.images || []).length + (String(c.text || "").trim() ? " · 有口径" : "")))))
+							: h("div", { className: "ff-media-empty", style: { gridColumn: "1/-1", margin: "auto" } }, "画风库还是空的")),
+					err ? h("div", { className: "ff-media-empty", style: { margin: "auto" } }, err) : null);
+			}
 			if (libTab !== "项目") {
 				syncRailWidth();
 				const cardImgUrl = (c) => {
@@ -10091,7 +10373,7 @@ function openImageNodePicker(n, mode) {
 				return h("div", { className: "ff-assets" },
 					h("div", { className: "ff-assets-bar" },
 						h("span", { className: "ff-docs-hd" }, "素材库"),
-						["项目", "角色"].map((tab) => h("button", {
+						["项目", "角色", "画风"].map((tab) => h("button", {
 							key: "tab-" + tab,
 							className: "ff-btn" + (libTab === tab ? " p" : ""),
 							onClick: () => setLibTab(tab),

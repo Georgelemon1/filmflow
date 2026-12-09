@@ -58,7 +58,7 @@ mkdirSync(join(root, '.film'), { recursive: true });
 mkdirSync(join(root, '设定'), { recursive: true });
 
 const realDecl = JSON.parse(
-  readFileSync('<工作区根>/新片/.film/project.json', 'utf8'),
+  readFileSync('E:/deepseek harness workspace1/新片/.film/project.json', 'utf8'),
 );
 writeFileSync(join(root, '.film', 'project.json'), JSON.stringify(realDecl, null, 2) + '\n', 'utf8');
 // 把模板里声明的 md 产物都建出来（内容是占位，测试不关心）

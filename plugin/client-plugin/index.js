@@ -83,7 +83,7 @@ export async function apply(ctx, config) {
    *   同一个路径重复调用只返回已有记录，**不改标题**」。
    *   而 DSH 自己在启动时就已经把**当前目录**登记成了默认工作区 ——
    *   于是我的 title 永远落在"复用已有记录"这条路上，左边栏照旧显示文件夹名（`filmflow`）。
-   *   实测证据：workspace.json 里 `<片库根> [filmflow]`，createdAt 就是本次启动的时刻。
+   *   实测证据：workspace.json 里 `E:\filmflow [filmflow]`，createdAt 就是本次启动的时刻。
    *
    * ⇒ 只能事后再改名。注册表没有 rename，但它的上层 `workspaceController` 有
    *   （官方 Remote `workspace/rename` 的宿主实现，参数 `{ workspaceId, title }`）。
