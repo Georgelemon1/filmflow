@@ -82,7 +82,7 @@ import {
 import { defaultProject } from './host/default-project.js';
 import { lintStoryboard, lintLine, neededSeconds } from './host/storyboard-lint.js';
 import { mergeColumns } from './host/table-merge.mjs';
-import { listCards, saveCard, addToCard, deleteCard, cardFilePath, addCardFile, removeCardFile, addCardNode, removeCardNode, setCardNodeText, addCardNodeFile, removeCardNodeFile, getCardSession, setCardSession, migrateCards, cardTextOf, parseCardSections, renderCardMd, writeCardText, writeCardSection, appendCardSection, renameCardSection } from './host/library.mjs';
+import { listCards, saveCard, addToCard, deleteCard, cardFilePath, addCardFile, removeCardFile, addCardNode, removeCardNode, setCardNodeText, addCardNodeFile, removeCardNodeFile, getCardSession, setCardSession, migrateCards, cardTextOf, parseCardSections, renderCardMd, writeCardText, writeCardSection, appendCardSection, renameCardSection, cardPics, cardCover } from './host/library.mjs';
 import { craftReport } from './host/filmflow-craft.mjs';
 import { readTimeline, writeTimeline, buildTimeline, renderTimeline, probeSrcs, exportEdl, makeRenderControl, saveLocalVideo } from './host/edit.mjs';
 
@@ -1066,7 +1066,7 @@ export function migrateCharacterModule(root) {
       }
       if (!sections.length) sections.push({ title: '身份', body: '' });
       const name = pickName(n);
-      const rel = '工艺/人物/' + name + '/角色.md';
+      const rel = '工艺/角色/' + name + '/角色.md';
       const target = join(root, ...rel.split('/'));
       try {
         if (existsSync(target)) backup(root, target);
@@ -3872,7 +3872,7 @@ function structureOp(root, op) {
     if (mdWant && mdTaken) trace('[结构] 产物路径已被占用，退回默认：' + mdWant);
     if (mdWant && !mdTaken && mdInGlob) trace('[结构] 产物路径落在文件型节点的目录里，退回默认：' + mdWant);
     const mdRel = (mdWant && !mdTaken && !mdInGlob) ? mdWant
-      : (String(tplId) === 'character-module' ? ('工艺/人物/' + key + '/角色.md') : ('工艺/' + key + '.md'));
+      : (String(tplId) === 'character-module' ? ('工艺/角色/' + key + '/角色.md') : ('工艺/' + key + '.md'));
     if (mdWant && !mdTaken && !mdInGlob) trace('[结构] 自建节点产物路径：' + mdRel);
     const node = {
       key,
@@ -9436,7 +9436,8 @@ function viewContextText() {
     const name = card ? String(card.name || id) : id;
     const bits = [];
     if (card) {
-      if (Array.isArray(card.images) && card.images.length) bits.push('参考图 ' + card.images.length + ' 张');
+      const pics = cardPics(card);
+      if (pics.length) bits.push('图 ' + pics.length + ' 张' + (card.outImage ? '（含成品图）' : ''));
       if (card.voice) bits.push('有音色');
       if (Array.isArray(card.extras) && card.extras.length) bits.push('自加节点 ' + card.extras.map((x) => x.title).join('、'));
     }
@@ -9445,10 +9446,11 @@ function viewContextText() {
       '',
       '这不是某部片。角色卡是**全局**的（不属于任何片），一张卡就是一个角色的全部资料。',
       '',
-      '**结构是死的（2026-12-02 用户定，硬规矩）**：',
-      '- 一张卡只有六样：身份 / 外貌 / 服装 / 性格 / 参考图 / 音色。**不许建任何其他节点** ——',
-      '  不许加"随身物""关系网""道具""备注"之类的新节点，不许建节点，不许提结构提案。',
-      '  手动入口已经拆掉了，你手里也没有能建节点的工具 ⇒ **不要建议用户"加个节点"**，更不要假装加过。',
+      '**结构是死的（2026-12-09 用户定，硬规矩）**：',
+      '- 一张卡就是一个**角色模块**：一个 md（按 `## 文字块` 分节：身份 / 外貌 / 服装 / 性格…想加哪节就加哪节）',
+      '  + 两个固定媒体成员（图片 = 参考图/成品图，音色 = 成品音/参考音频）。',
+      '- 文字块可以随便加（节点上的「＋块」），但**别建议建别的节点**：图片/音色是固定成员，不能单独建、也不能单独删。',
+      '  你手里也没有能建节点的工具 ⇒ 不要假装加过。',
       '- 片场的项目工具（filmflow_board / filmflow_node / filmflow_apply / filmflow_write / filmflow_sync / filmflow_units / filmflow_set_media / filmflow_ref / filmflow_search / filmflow_templates）在角色卡里**一律不可用**，调用会被拒绝。别硬调。',
       '- 要了解这张卡：用 `filmflow_card` 读（只读，能拿到全部字段）。',
       '- **不要替用户改卡**：卡的正文由用户在画布上直接改（点节点写正文，图片 / 音色用节点上的按钮）。你可以指出问题、给建议，但不要假装改过。',
@@ -9482,13 +9484,14 @@ function cardReport(action, id) {
   }
   const one = (c) => {
     const bits = [];
-    if (Array.isArray(c.images) && c.images.length) bits.push('图 ' + c.images.length + ' 张');
+    const pics = cardPics(c);
+    if (pics.length) bits.push('图 ' + pics.length + ' 张' + (c.outImage ? '（含成品图）' : ''));
     bits.push(c.voice ? '有音色' : '无音色');
     if (Array.isArray(c.extras) && c.extras.length) bits.push('自加节点 ' + c.extras.length + ' 个');
     return bits.join(' · ');
   };
   if (String(action) === 'list') {
-    if (!items.length) return '# 角色库\n（还是空的：在画布上点角色节点的「卡」按钮，把角色存进来）';
+    if (!items.length) return '# 角色库\n（还是空的：素材库「角色」页顶上写个名字就能新建，或者在画布角色模块上点「入库」）';
     return ['# 角色库（' + items.length + ' 张卡，全局）', '']
       .concat(items.map((c) => '- ' + (c.name || c.id) + '（' + c.id + '）· ' + one(c)))
       .join('\n');
@@ -9514,8 +9517,9 @@ function cardReport(action, id) {
     out.push('');
   }
   out.push('## 参考图');
-  out.push(Array.isArray(card.images) && card.images.length
-    ? card.images.map((im, i) => (i + 1) + '. ' + String(im.file || '')).join('\n')
+  const pics = cardPics(card);
+  out.push(pics.length
+    ? pics.map((im, i) => (i + 1) + '. ' + String(im.file || '') + (card.outImage && String(im.file) === String(card.outImage.file) ? '（成品图）' : '')).join('\n')
     : '（还没有图）');
   out.push('');
   out.push('## 音色');

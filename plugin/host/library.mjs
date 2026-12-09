@@ -251,6 +251,28 @@ export function migrateCards() {
   return changed;
 }
 
+/**
+ * 卡里的「图」= 参考图 `images[]` + 成品图 `outImage`。
+ *
+ * 2026-12-09 用户截图：「明明有内容啊」——
+ * 成品图是这轮加的字段，可列表/报告还只数 `images[]`，于是有图的卡显示「图 0 / 还没有图」。
+ * 凡是「这张卡有几张图 / 第一张图是哪张」的判断，一律走这里，别再各数各的。
+ */
+export function cardPics(card) {
+  const out = Array.isArray(card && card.images) ? card.images.slice() : [];
+  const o = card && card.outImage;
+  if (o && o.file && !out.some((x) => String(x.file) === String(o.file))) out.push(o);
+  return out;
+}
+
+/** 一张卡的代表图（列表缩略图用）：成品图优先，其次第一张参考图。 */
+export function cardCover(card) {
+  const o = card && card.outImage;
+  if (o && o.file) return o;
+  const first = Array.isArray(card && card.images) ? card.images[0] : null;
+  return first && first.file ? first : null;
+}
+
 /** 列全部人物卡（按更新时间倒序） */
 export function listCards() {
   ensure();

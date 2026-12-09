@@ -1250,6 +1250,25 @@ function buildEditNode(root) {
 }
 
 /**
+ * 卡里的「图」= 参考图 `images[]` + 成品图 `outImage`（跟宿主 `library.mjs` 的 `cardPics` 同一套口径）。
+ * 2026-12-09 用户截图「明明有内容啊」：成品图是新字段，列表/选择器还只数 `images[]`，
+ * 于是有图的卡显示「图 0 / 还没有图」。
+ */
+function cardPicsOf(c) {
+  const out = Array.isArray(c && c.images) ? c.images.slice() : [];
+  const o = c && c.outImage;
+  if (o && o.file && !out.some((x) => String(x.file) === String(o.file))) out.push(o);
+  return out;
+}
+/** 一张卡的代表图：成品图优先，其次第一张参考图。 */
+function cardCoverOf(c) {
+  const o = c && c.outImage;
+  if (o && o.file) return o;
+  const first = Array.isArray(c && c.images) ? c.images[0] : null;
+  return first && first.file ? first : null;
+}
+
+/**
  * 卡里的一个文件 → 画布上的媒体记录（2026-12-09 用户：库和画布用同一套记录）。
  * `src` 走库路由（渲染端对 "/" 开头直接当 URL），`file` 留着删除时回传给宿主。
  */
@@ -6777,7 +6796,7 @@ function openImageNodePicker(n, mode) {
 
 				for (const c of items) {
 					const b = el("button", "ff-tpl-it ff-cardpick");
-					const im = (c.images || [])[0];
+					const im = cardCoverOf(c);
 					if (im && im.file) {
 						const img = el("img", "ff-cardpick-im");
 						img.src = "/filmflow/library?action=file&id=" + encodeURIComponent(c.id) + "&f=" + encodeURIComponent(String(im.file));
@@ -9337,17 +9356,15 @@ function openImageNodePicker(n, mode) {
 							disabled: creating,
 							onChange: (e) => setNewPack(e.target.value),
 						}, (packs || []).map((p) => h("option", { key: p.id, value: p.id },
-							p.title + (p.count ? "（+" + p.count + " 节点）" : "")))),
+							String(p.title || '').replace(/[（(][^）)]*[）)]/g, '').trim() || p.id))),
 						h("button", {
 							className: "ff-btn p",
 							disabled: creating,
 							onClick: createProject,
 						}, creating ? "建立中…" : "新建片子")),
 					msg ? h("div", { className: "ff-msg" }, msg) : null),
-				h("div", { className: "ff-hint" },
-					err ? "读不到片子：" + err
-						: state ? "共 " + projects.length + " 部。点一部进入它的画布（右边是它的制作助手）。"
-							: "读取中…"),
+				err ? h("div", { className: "ff-hint" }, "读不到片子：" + err)
+					: (!state ? h("div", { className: "ff-hint" }, "读取中…") : null),
 				h("div", { className: "ff-grid" },
 					projects.map((p) => h("div", {
 						key: p.root,
@@ -9362,22 +9379,12 @@ function openImageNodePicker(n, mode) {
 							if (deletingRoot) return;   // 正在挪别的片：别让两次删除交叉
 							delProject(p);
 						},
-					}, deletingRoot === p.root ? "挪走中…" : "删除"),
-						h("div", { className: "t" }, p.title || p.id),
-						/*
-						 * 用户 2026-10-29：「出现人为改动 agent 就去自动对齐；没有要改的就什么都不显示；
-						 * 规划出要改的就显示待确认。」
-						 * ⇒ 卡片上**不再显示「N 处待对齐 / 已对齐」**：
-						 *   对齐是 agent 自己的活，没活可干时界面就该是空的；
-						 *   真正需要人看的只有「待确认提案」，那个在对话里的提案卡上。
-						 */
-						h("div", { className: "m" },
-							/* 轻量接口给 stageCount，全量给 stages —— 两种都认 */
-							h("span", undefined, String(p.stageCount != null ? p.stageCount : (p.stages || []).length) + " 个顶层节点"),
-							p.pendingProposals
-								? h("span", { className: "warn" }, p.pendingProposals + " 条待确认")
-								: null),
-						h("div", { className: "p" }, p.root)))),
+					}, deletingRoot === p.root ? "…" : "✕"),
+						h("div", { className: "t" }, String(p.title || p.id).split(" · ")[0].trim() || p.id),
+						/* 卡片只留「待确认提案」：节点数、路径都不显示 */
+						p.pendingProposals
+							? h("div", { className: "m" }, h("span", { className: "warn" }, p.pendingProposals + " 条待确认"))
+							: null))),
 				projects.length ? null : h("div", { className: "ff-proj-empty" }, "片库是空的"));
 		}
 
@@ -10051,7 +10058,7 @@ function openImageNodePicker(n, mode) {
 			if (libTab !== "项目") {
 				syncRailWidth();
 				const cardImgUrl = (c) => {
-					const im = (c.images || [])[0];
+					const im = cardCoverOf(c);
 					return im ? "/filmflow/library?action=file&id=" + encodeURIComponent(c.id) + "&f=" + encodeURIComponent(im.file) : "";
 				};
 				/*
@@ -10122,7 +10129,7 @@ function openImageNodePicker(n, mode) {
 							h("div", { className: "info" },
 								h("div", { className: "t" }, String(c.name || "")),
 								h("div", { className: "m" },
-								"图 " + ((c.images || []).length) + " · " + (c.voice ? "有音色" : "无音色")
+								"图 " + cardPicsOf(c).length + " · " + (c.voice ? "有音色" : "无音色")
 								+ (c.from && c.from.project ? "　来自 " + c.from.project : "")))))
 							: h("div", { className: "ff-media-empty", style: { gridColumn: "1/-1", margin: "auto" } }, "角色库还是空的：上面写个名字就能新建")),
 					err ? h("div", { className: "ff-media-empty", style: { margin: "auto" } }, err) : null);
