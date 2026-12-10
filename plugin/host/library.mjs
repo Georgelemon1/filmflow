@@ -778,3 +778,146 @@ export function deleteStyle(id) {
   removePath(dir);
   return { ok: true };
 }
+
+/* ══════════════════════════════════════════════════════════════════════
+ * 场景库 / 道具库（2026-12-10 用户：「可以」—— 跟角色库、画风库同级）
+ *
+ * 跟画风库同一套形态（名字 + 一段说明 + 若干参考图），只是分目录、文字文件不同：
+ *   %LOCALAPPDATA%\FilmFlow\library\scenes\<id>\   card.json + 场景.md + images/
+ *   %LOCALAPPDATA%\FilmFlow\library\props\<id>\    card.json + 道具.md + images/
+ * ══════════════════════════════════════════════════════════════════════ */
+
+const SUBJECT_LIBS = {
+  scene: { root: join(LIB_ROOT, 'scenes'), text: '场景.md', label: '场景' },
+  prop: { root: join(LIB_ROOT, 'props'), text: '道具.md', label: '道具' },
+};
+
+function subjectLib(kind) {
+  const hit = SUBJECT_LIBS[String(kind || '')];
+  if (!hit) throw new Error('不认识的库：' + kind + '（只有 scene / prop）');
+  return hit;
+}
+
+export function subjectFilePath(kind, id, f) {
+  const lib = subjectLib(kind);
+  const dir = join(lib.root, String(id || ''));
+  const rel = String(f || '').replace(/\\/g, '/');
+  if (!rel || rel.includes('..') || rel.startsWith('/')) return null;
+  const abs = join(dir, ...rel.split('/'));
+  return existsSync(abs) ? abs : null;
+}
+
+export function subjectTextOf(kind, card) {
+  const lib = subjectLib(kind);
+  const id = String((card && card.id) || '');
+  try { return readFileSync(join(lib.root, id, lib.text), 'utf8'); } catch { return String((card && card.text) || ''); }
+}
+
+export function writeSubjectText(kind, id, text) {
+  const lib = subjectLib(kind);
+  const dir = join(lib.root, String(id || ''));
+  if (!existsSync(join(dir, 'card.json'))) throw new Error('没有这个' + lib.label + '：' + id);
+  writeFileSync(join(dir, lib.text), String(text || ''), 'utf8');
+  const card = readCard(dir);
+  if (card) { card.updatedAt = new Date().toISOString(); writeCard(dir, card); }
+  return { ok: true, text: String(text || '') };
+}
+
+/** 列全部（按更新时间倒序）。 */
+export function listSubjects(kind) {
+  const lib = subjectLib(kind);
+  mkdirSync(lib.root, { recursive: true });
+  const out = [];
+  let ents = [];
+  try { ents = readdirSync(lib.root, { withFileTypes: true }); } catch { /* 空库 */ }
+  for (const e of ents) {
+    if (!e.isDirectory()) continue;
+    const dir = join(lib.root, e.name);
+    const card = readCard(dir);
+    if (!card) continue;
+    card.id = e.name;
+    card.dir = dir;
+    card.text = subjectTextOf(kind, card);
+    out.push(card);
+  }
+  out.sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
+  return { ok: true, root: lib.root, items: out };
+}
+
+/** 新建 / 更新（同名并进去，跟角色卡/画风卡一致）。 */
+export function saveSubject(kind, p) {
+  const lib = subjectLib(kind);
+  mkdirSync(lib.root, { recursive: true });
+  const name = String((p && p.name) || '').trim() || ('未命名' + lib.label);
+  let id = String((p && p.id) || '').trim();
+  let card = null;
+  let dir = '';
+  if (id) { dir = join(lib.root, id); card = readCard(dir); }
+  if (!card) {
+    const same = listSubjects(kind).items.find((x) => String(x.name || '').trim() === name);
+    if (same) { id = same.id; dir = join(lib.root, id); card = readCard(dir); }
+  }
+  if (!card) {
+    id = slug(name) + '-' + Date.now().toString(36);
+    dir = join(lib.root, id);
+    card = { id, name, images: [], from: (p && p.from) || null, at: new Date().toISOString() };
+  }
+  if (p && p.name !== undefined) card.name = safeText(p.name) || card.name;
+  if (p && p.from) card.from = p.from;
+  card.updatedAt = new Date().toISOString();
+  writeCard(dir, card);
+  const textFile = join(dir, lib.text);
+  if (p && typeof p.text === 'string') writeFileSync(textFile, String(p.text), 'utf8');
+  else if (!existsSync(textFile)) writeFileSync(textFile, '', 'utf8');
+  return { ok: true, card: { ...card, dir, text: subjectTextOf(kind, card) } };
+}
+
+/** 把图复制进来（按 sha 去重）。 */
+export function addSubjectFiles(kind, id, files) {
+  const lib = subjectLib(kind);
+  const dir = join(lib.root, String(id || ''));
+  const card = readCard(dir);
+  if (!card) throw new Error('没有这个' + lib.label + '：' + id);
+  const added = [];
+  const skipped = [];
+  const imgs = Array.isArray(card.images) ? card.images : (card.images = []);
+  for (const f of files || []) {
+    const abs = String((f && f.abs) || '');
+    if (!abs || !existsSync(abs)) { skipped.push({ src: abs, why: '文件不存在' }); continue; }
+    if (!MEDIA_EXT.test(abs)) { skipped.push({ src: abs, why: '不是图片' }); continue; }
+    const sha = sha256(abs);
+    if (imgs.some((x) => x.sha === sha)) { skipped.push({ src: abs, why: '这张图已经在里面' }); continue; }
+    const ext = (extname(abs) || '.png').toLowerCase();
+    const name = sha.slice(0, 8) + ext;
+    mkdirSync(join(dir, 'images'), { recursive: true });
+    copyFileSync(abs, join(dir, 'images', name));
+    const rec = { file: 'images/' + name, sha, at: new Date().toISOString(), from: (f && f.from) || null };
+    imgs.push(rec);
+    added.push(rec);
+  }
+  card.updatedAt = new Date().toISOString();
+  writeCard(dir, card);
+  return { ok: true, added: added.length, skipped, card };
+}
+
+/** 删掉一张图。 */
+export function removeSubjectFile(kind, id, rel) {
+  const lib = subjectLib(kind);
+  const dir = join(lib.root, String(id || ''));
+  const card = readCard(dir);
+  if (!card) throw new Error('没有这个' + lib.label + '：' + id);
+  const clean = String(rel || '');
+  card.images = (card.images || []).filter((x) => String(x.file) !== clean);
+  try { removePath(join(dir, ...clean.split('/'))); } catch { /* 忽略 */ }
+  card.updatedAt = new Date().toISOString();
+  writeCard(dir, card);
+  return { ok: true, card };
+}
+
+export function deleteSubject(kind, id) {
+  const lib = subjectLib(kind);
+  const dir = join(lib.root, String(id || ''));
+  if (!existsSync(join(dir, 'card.json'))) throw new Error('没有这个' + lib.label + '：' + id);
+  removePath(dir);
+  return { ok: true };
+}

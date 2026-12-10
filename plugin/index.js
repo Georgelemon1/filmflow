@@ -82,7 +82,7 @@ import {
 import { defaultProject } from './host/default-project.js';
 import { lintStoryboard, lintLine, neededSeconds } from './host/storyboard-lint.js';
 import { mergeColumns } from './host/table-merge.mjs';
-import { listCards, saveCard, addToCard, deleteCard, cardFilePath, addCardFile, removeCardFile, addCardNode, removeCardNode, setCardNodeText, addCardNodeFile, removeCardNodeFile, getCardSession, setCardSession, migrateCards, cardTextOf, parseCardSections, renderCardMd, writeCardText, writeCardSection, appendCardSection, renameCardSection, cardPics, cardCover, listStyles, saveStyle, addStyleFiles, removeStyleFile, deleteStyle, styleFilePath, styleTextOf, writeStyleText } from './host/library.mjs';
+import { listCards, saveCard, addToCard, deleteCard, cardFilePath, addCardFile, removeCardFile, addCardNode, removeCardNode, setCardNodeText, addCardNodeFile, removeCardNodeFile, getCardSession, setCardSession, migrateCards, cardTextOf, parseCardSections, renderCardMd, writeCardText, writeCardSection, appendCardSection, renameCardSection, cardPics, cardCover, listStyles, saveStyle, addStyleFiles, removeStyleFile, deleteStyle, styleFilePath, styleTextOf, writeStyleText, listSubjects, saveSubject, addSubjectFiles, deleteSubject, subjectFilePath, subjectTextOf, writeSubjectText, removeSubjectFile } from './host/library.mjs';
 import { craftReport } from './host/filmflow-craft.mjs';
 import { readTimeline, writeTimeline, buildTimeline, renderTimeline, probeSrcs, exportEdl, makeRenderControl, saveLocalVideo } from './host/edit.mjs';
 
@@ -1043,6 +1043,85 @@ function migrateFramesV1(root) {
     trace('[元素框] ' + root + ' 迁移 ' + converted.length + ' 个角色框、' + texts.length + ' 个文字节点、' + mediaChanged + ' 个图片节点');
   }
   return { converted: converted.length, texts: texts.length, media: mediaChanged };
+}
+
+
+/**
+ * 2026-12-10 用户：「可以」—— 场景库 / 道具库跟角色库、画风库同级。
+ *
+ * 取用 = 复制一份进这部片：建「单个场景 / 单个道具」框（模板自带 参考图 + 文字节点），
+ * 把库里的说明写进文字节点、把第一张图挂到图片节点上。
+ */
+function useSubjectInProject(root, kind, cardId, atKey) {
+  const isScene = String(kind) === 'scene';
+  const label = isScene ? '场景' : '道具';
+  const tpl = isScene ? 'scene-one' : 'prop-one';
+  const parentTpl = isScene ? 'scene' : 'props';
+  const textTitle = isScene ? '陈设' : '形制';
+  const card = (listSubjects(isScene ? 'scene' : 'prop').items || []).find((x) => String(x.id) === String(cardId));
+  if (!card) throw new Error(label + '库里没有这个：' + cardId);
+  const name = String(card.name || '').trim();
+  if (!name) throw new Error('这个' + label + '没有名字');
+
+  const idx0 = nodeIndexOf(root);
+  let parentKey = String(atKey || '');
+  if (!parentKey || !idx0.has(parentKey)) {
+    parentKey = '';
+    for (const [k, v] of idx0) if (String(v.template || '') === parentTpl) { parentKey = String(k); break; }
+  }
+  if (!parentKey) throw new Error('这部片里还没有「' + label + '」分组');
+
+  const r = structureOp(root, { type: 'add', at: parentKey, template: tpl, title: name, by: 'user', why: '从' + label + '库取用「' + name + '」' });
+  const key = String(r.key || '');
+  if (!key) throw new Error(label + '框建不出来');
+
+  const idx1 = nodeIndexOf(root);
+  const kids = [];
+  for (const [k, v] of idx1) if (String(v.parentKey || '') === key) kids.push([k, v]);
+  const textKid = kids.find(([, v]) => String(v.template || '') === 'frame-text');
+  const imgKid = kids.find(([, v]) => String(v.template || '') === 'media-image');
+
+  /* 说明写进文字节点 */
+  const text = String(card.text || '').trim();
+  if (textKid) {
+    const rel = Array.isArray(textKid[1].md) ? String(textKid[1].md.find(Boolean) || '') : '';
+    if (rel) {
+      try {
+        const abs = join(root, ...rel.split('/'));
+        mkdirSync(dirname(abs), { recursive: true });
+        writeFileSync(abs, '# ' + String(textKid[1].title || textTitle) + '\n\n' + text + '\n', 'utf8');
+      } catch (e) { trace('[取' + label + '] 写说明失败：' + String((e && e.message) || e)); }
+    }
+  }
+
+  /* 第一张图复制进 素材/，挂到图片节点 */
+  let picRel = '';
+  const im = (Array.isArray(card.images) ? card.images[0] : null);
+  if (im && im.file && imgKid) {
+    const srcAbs = subjectFilePath(isScene ? 'scene' : 'prop', card.id, String(im.file));
+    if (srcAbs && existsSync(srcAbs)) {
+      try {
+        const matDir = join(root, '素材');
+        mkdirSync(matDir, { recursive: true });
+        let dest = join(matDir, name + '-' + label + (extname(srcAbs) || '.png'));
+        for (let i = 2; existsSync(dest); i += 1) {
+          const ext = extname(dest);
+          dest = join(matDir, name + '-' + label + '-' + i + ext);
+        }
+        copyFileSync(srcAbs, dest);
+        picRel = relative(root, dest).split('\\').join('/');
+        const all = readMediaNodes(root);
+        const rec = all[String(imgKid[0])] && typeof all[String(imgKid[0])] === 'object' ? all[String(imgKid[0])] : {};
+        rec.latest = { src: picRel, type: 'image', by: 'user', manual: true, at: new Date().toISOString() };
+        if (rec.images) delete rec.images;
+        all[String(imgKid[0])] = rec;
+        writeMediaNodes(root, all);
+      } catch (e) { trace('[取' + label + '] 复制图失败：' + String((e && e.message) || e)); }
+    }
+  }
+  clearProjectCache();
+  try { syncRefsFromNodes(root); } catch { /* 元素同步失败不影响取用 */ }
+  return { ok: true, key, title: name, image: !!picRel, text: !!text };
 }
 
 function migrateAllProjects(roots, explicit) {
@@ -16121,6 +16200,100 @@ function migrateProjectOnce(root) {
     trace('已注册路由 /filmflow/assets');
   } catch (e) {
     trace('注册 /filmflow/assets 抛出: ' + String((e && e.stack) || e));
+  }
+
+
+  /* ---- /filmflow/subject —— 场景库 / 道具库（2026-12-10 用户：「可以」）----
+   *
+   * GET  ?action=list&kind=scene|prop          → 列
+   * GET  ?action=file&kind&id&f=images/x.png   → 取图
+   * POST { action: save|delete|ingest|use, kind, ... }
+   */
+  try {
+    ctx.effect(
+      () =>
+        webServer.register({
+          kind: 'exact',
+          path: '/filmflow/subject',
+          handler: async (req, res) => {
+            const u = new URL(req.url || '/', 'http://x');
+            let body = {};
+            if (req.method === 'POST') {
+              if (!requireToken(req, res)) return;
+              try { body = JSON.parse((await readBody(req)) || '{}'); } catch { return sendJson(res, 400, { ok: false, error: '请求体不是 JSON' }); }
+            } else if (!rejectNonGet(req, res)) {
+              /* GET 继续 */
+            } else return;
+            const q = req.method === 'POST' ? body : Object.fromEntries(u.searchParams.entries());
+            const action = String(req.method === 'POST' ? body.action : u.searchParams.get('action') || 'list');
+            const kind = String(q.kind || 'scene');
+            try {
+              if (action === 'list') return sendJson(res, 200, listSubjects(kind));
+              if (action === 'file') {
+                const id = String(u.searchParams.get('id') || q.id || '');
+                const f = String(u.searchParams.get('f') || q.f || '');
+                const abs = subjectFilePath(kind, id, f);
+                if (!abs) return sendJson(res, 404, { ok: false, error: '库里没有这个文件' });
+                const ext = String(f).toLowerCase();
+                const type = /\.png$/.test(ext) ? 'image/png' : /\.(jpe?g)$/.test(ext) ? 'image/jpeg'
+                  : /\.webp$/.test(ext) ? 'image/webp' : /\.gif$/.test(ext) ? 'image/gif' : 'application/octet-stream';
+                const buf = readFileSync(abs);
+                res.writeHead(200, { 'Content-Type': type, 'Content-Length': buf.length, 'Cache-Control': 'private, max-age=86400' });
+                res.end(buf);
+                return;
+              }
+              if (action === 'save') return sendJson(res, 200, saveSubject(kind, body.card || body));
+              if (action === 'writeText') return sendJson(res, 200, writeSubjectText(kind, String(body.id || ''), String(body.text || '')));
+              if (action === 'delete') return sendJson(res, 200, deleteSubject(kind, String(body.id || '')));
+              if (action === 'removeFile') return sendJson(res, 200, removeSubjectFile(kind, String(body.id || ''), String(body.file || '')));
+              if (action === 'use') {
+                const wanted = String(body.root || '').replace(/[\\/]+$/, '').toLowerCase();
+                const root = discoverProjects(roots, explicit).find((x) => x.toLowerCase() === wanted);
+                if (!root) return sendJson(res, 400, { ok: false, error: 'root 不在已发现的项目里' });
+                return sendJson(res, 200, useSubjectInProject(root, kind, String(body.id || ''), String(body.at || '')));
+              }
+              if (action === 'ingest') {
+                const wanted = String(body.root || '').replace(/[\\/]+$/, '').toLowerCase();
+                const root = discoverProjects(roots, explicit).find((x) => x.toLowerCase() === wanted);
+                if (!root) throw new Error('root 不在已发现的项目里');
+                const p0 = buildProject(root);
+                const nodes = [];
+                const walk = (x) => { if (!x || typeof x !== 'object') return; nodes.push(x); for (const c of x.children || []) walk(c); for (const c of x.content || []) walk(c); };
+                (p0.stages || []).forEach(walk);
+                const want = String(body.node || '');
+                const subject = nodes.find((x) => String(x.title || '') === want) || nodes.find((x) => String(x.key || '') === want);
+                if (!subject) throw new Error('找不到节点：' + want);
+                /* 文字取框里的文字节点；图取图片节点的 latest */
+                const texts = (subject.children || []).filter((c) => ['frame-text', 'look-text', 'blank'].includes(String(c.template || '')));
+                const one = texts[0] || null;
+                const text = one ? String(one.fileText || one.text || '').replace(/^#[^\n]*\n?/, '').trim() : '';
+                const saved = saveSubject(kind, {
+                  name: String(body.name || subject.title || '未命名'),
+                  text,
+                  from: { project: String(root).split(/[\\/]/).pop(), node: String(subject.title || '') },
+                });
+                const files = [];
+                for (const c of subject.children || []) {
+                  if (String(c.kind || '') !== 'media' || String(c.template || '') !== 'media-image') continue;
+                  const src = String((c.media && c.media.latest && c.media.latest.src) || '');
+                  if (!src) continue;
+                  files.push({ abs: join(root, ...src.replace(/\\/g, '/').split('/')), from: { project: String(root).split(/[\\/]/).pop() } });
+                  break;
+                }
+                const added = files.length ? addSubjectFiles(kind, saved.card.id, files) : { added: 0 };
+                return sendJson(res, 200, { ok: true, card: saved.card, added: added.added });
+              }
+              return sendJson(res, 400, { ok: false, error: '不认识的 action：' + action });
+            } catch (e) {
+              return sendJson(res, 400, { ok: false, error: String((e && e.message) || e) });
+            }
+          },
+        }),
+      'filmflow: /filmflow/subject',
+    );
+    trace('已注册路由 /filmflow/subject');
+  } catch (e) {
+    trace('注册 /filmflow/subject 抛出: ' + String((e && e.stack) || e));
   }
 
   /* ---- /filmflow/library —— 全局人物库（人物卡，2026-11-29 重做）----

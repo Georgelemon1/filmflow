@@ -10144,6 +10144,11 @@ function openImageNodePicker(n, mode) {
 			const [err, setErr] = react.useState("");
 			const [tick, setTick] = react.useState(0);
 			const [libTab, setLibTab] = react.useState("项目");
+			/* 场景库 / 道具库（2026-12-10） */
+			const [subjItems, setSubjItems] = react.useState([]);
+			const [newSubj, setNewSubj] = react.useState("");
+			const [subjMsg, setSubjMsg] = react.useState("");
+			const [makingSubj, setMakingSubj] = react.useState(false);
 			const [libItems, setLibItems] = react.useState([]);
 			/* 角色库直接新建（2026-12-09 用户：「角色库也要跟片库一样可以直接新建」） */
 			const [newCard, setNewCard] = react.useState("");
@@ -10351,7 +10356,7 @@ function openImageNodePicker(n, mode) {
 				return h("div", { className: "ff-assets" },
 					h("div", { className: "ff-assets-bar" },
 						h("span", { className: "ff-docs-hd" }, "素材库"),
-						["项目", "角色", "画风"].map((tab) => h("button", {
+						["项目", "角色", "画风", "场景", "道具"].map((tab) => h("button", {
 							key: "tab-" + tab,
 							className: "ff-btn" + (libTab === tab ? " p" : ""),
 							onClick: () => setLibTab(tab),
@@ -10391,6 +10396,85 @@ function openImageNodePicker(n, mode) {
 							: h("div", { className: "ff-media-empty", style: { gridColumn: "1/-1", margin: "auto" } }, "画风库还是空的")),
 					err ? h("div", { className: "ff-media-empty", style: { margin: "auto" } }, err) : null);
 			}
+			if (libTab === "场景" || libTab === "道具") {
+				syncRailWidth();
+				const subjKind = libTab === "场景" ? "scene" : "prop";
+				const label = libTab;
+				const loadSubj = () => {
+					fetch("/filmflow/subject?action=list&kind=" + subjKind + "&t=" + Date.now(), { cache: "no-store", headers: { accept: "application/json" } })
+						.then((x) => x.json())
+						.then((j) => { if (j && j.ok && Array.isArray(j.items)) setSubjItems(j.items); })
+						.catch(() => { /* 启动初期读不到，下次再刷 */ });
+				};
+				const createSubj = async () => {
+					const name = String(newSubj || "").trim();
+					if (!name) { setSubjMsg("先起个名字"); return; }
+					setMakingSubj(true);
+					setSubjMsg("");
+					try {
+						const j = await post("/filmflow/subject", { action: "save", kind: subjKind, card: { name, text: "" } });
+						const c = j && j.card;
+						if (!c || !c.id) throw new Error("宿主没回卡片");
+						setNewSubj("");
+						setSubjItems((old) => [c].concat(old || []));
+						setSubjMsg("已新建「" + String(c.name || name) + "」");
+					} catch (e) { setSubjMsg("没建成：" + String((e && e.message) || e)); }
+					setMakingSubj(false);
+				};
+				const takeSubj = async (c) => {
+					let root = "";
+					try { root = String(localStorage.getItem("filmflow.entered") || ""); } catch { root = ""; }
+					if (!root) { showNote("先进入一部片，再点卡片取用", "warn"); return; }
+					try {
+						const j = await post("/filmflow/subject", { action: "use", kind: subjKind, root, id: c.id });
+						showNote("已取用「" + String((j && j.title) || c.name) + "」", "ok");
+					} catch (e) { showNote("取用失败：" + String((e && e.message) || e), "warn"); }
+				};
+				if (!subjItems.length) loadSubj();
+				const coverOf = (c) => {
+					const im = (c.images || [])[0];
+					return im ? "/filmflow/subject?action=file&kind=" + subjKind + "&id=" + encodeURIComponent(c.id) + "&f=" + encodeURIComponent(im.file) : "";
+				};
+				return h("div", { className: "ff-assets" },
+					h("div", { className: "ff-assets-bar" },
+						h("span", { className: "ff-docs-hd" }, "素材库"),
+						["项目", "角色", "画风", "场景", "道具"].map((tab) => h("button", {
+							key: "tab-" + tab,
+							className: "ff-btn" + (libTab === tab ? " p" : ""),
+							onClick: () => { setLibTab(tab); setSubjItems([]); setSubjMsg(""); },
+						}, tab)),
+						h("span", { className: "ff-docs-meta" }, label + "库 · " + subjItems.length + " 个"),
+						h("span", { style: { flex: 1 } }),
+						h("button", { className: "ff-btn", onClick: loadSubj }, "刷新")),
+					h("div", { className: "ff-assets-new" },
+						h("div", { className: "ff-new" },
+							h("div", { className: "ff-new-row" },
+								h("input", {
+									className: "ff-new-name",
+									placeholder: "新" + label + "名",
+									value: newSubj,
+									disabled: makingSubj,
+									onChange: (e) => setNewSubj(e.target.value),
+									onKeyDown: (e) => { if (e.key === "Enter") createSubj(); },
+								}),
+								h("button", { className: "ff-btn p", disabled: makingSubj, onClick: createSubj }, makingSubj ? "建立中…" : "新建" + label)),
+							subjMsg ? h("div", { className: "ff-msg" }, subjMsg) : null)),
+					h("div", { className: "ff-assets-grid" },
+						subjItems.length ? subjItems.map((c) => h("div", {
+							key: c.id,
+							className: "ff-asset-card",
+							title: "点一下：取用进当前这部片",
+							onClick: () => takeSubj(c),
+						},
+							coverOf(c)
+								? h("img", { className: "im", src: coverOf(c), loading: "lazy" })
+								: h("div", { className: "im", style: { display: "flex", alignItems: "center", justifyContent: "center", color: "#777", fontSize: 12 } }, "（还没有图）"),
+							h("div", { className: "info" },
+								h("div", { className: "t" }, String(c.name || "")),
+								h("div", { className: "m" }, "图 " + ((c.images || []).length) + (String(c.text || "").trim() ? " · 有说明" : "")))))
+							: h("div", { className: "ff-media-empty", style: { gridColumn: "1/-1", margin: "auto" } }, label + "库还是空的")),
+					err ? h("div", { className: "ff-media-empty", style: { margin: "auto" } }, err) : null);
+			}
 			if (libTab !== "项目") {
 				syncRailWidth();
 				const cardImgUrl = (c) => {
@@ -10427,7 +10511,7 @@ function openImageNodePicker(n, mode) {
 				return h("div", { className: "ff-assets" },
 					h("div", { className: "ff-assets-bar" },
 						h("span", { className: "ff-docs-hd" }, "素材库"),
-						["项目", "角色", "画风"].map((tab) => h("button", {
+						["项目", "角色", "画风", "场景", "道具"].map((tab) => h("button", {
 							key: "tab-" + tab,
 							className: "ff-btn" + (libTab === tab ? " p" : ""),
 							onClick: () => setLibTab(tab),
@@ -10578,7 +10662,7 @@ function openImageNodePicker(n, mode) {
 							: h("span", { className: "ff-docs-hd" }, "素材库"),
 					/* 页签在三个分支里各画一次（项目 / 角色 / 画风），列表必须一致 ——
 					 * 2026-12-10 用户报「画风有时候看不到」：项目那一栏漏了「画风」。 */
-					["项目", "角色", "画风"].map((tab) => h("button", {
+					["项目", "角色", "画风", "场景", "道具"].map((tab) => h("button", {
 						key: "tab-" + tab,
 						className: "ff-btn" + (libTab === tab ? " p" : ""),
 						onClick: () => { setLibTab(tab); setFolder(""); setRoleOnly(false); setFilter("all"); },
