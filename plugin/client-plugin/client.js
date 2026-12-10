@@ -1254,6 +1254,11 @@ function buildEditNode(root) {
  * 2026-12-09 用户截图「明明有内容啊」：成品图是新字段，列表/选择器还只数 `images[]`，
  * 于是有图的卡显示「图 0 / 还没有图」。
  */
+/** 是不是「元素框」的**框**（不是框里的文字节点）：画盒子、整框引用的认它。 */
+function isFrameTpl(n) {
+  return /^frame-(character|look|scene|prop)$/.test(String((n && n.template) || ""));
+}
+
 /** 是不是「元素框」（角色框 + 迁移前的角色模块）：入库、＋、改名这些操作认它。 */
 function isFrameNode(n) {
   const t = String((n && n.template) || "");
@@ -1835,6 +1840,10 @@ button.ff-tpl-it:hover{background:var(--dsw-alias-bg-layer-2)}
 .ff-cell .ff-media-ctrls{max-width:none}
 .ff-cell .ff-media-thumb{border-radius:8px;overflow:hidden}
 .ff-field{padding:0;display:flex;flex-direction:column}
+/* 元素框：一圈边把"属于同一个主体"的普通节点圈起来；框里节点本身不变 */
+.ff-frame{border:1px solid var(--dsw-alias-border-l2);border-radius:12px;padding:8px 8px 10px;background:transparent}
+.ff-frame-kids{display:flex;flex-direction:column;gap:10px;margin-top:6px}
+.ff-frame-empty{font-size:11.5px;color:var(--dsw-alias-label-secondary);padding:6px 2px}
 .ff-field > .ff-node{display:grid;grid-template-columns:78px minmax(0,1fr);column-gap:12px;align-items:start;
   width:100%;box-sizing:border-box}
 .ff-field > .ff-node > .ff-node-hd{grid-column:1;padding-right:0;white-space:normal}
@@ -7906,6 +7915,13 @@ function openImageNodePicker(n, mode) {
 			}
 			/** 一个格子（容器里的一格）：容器继续套大框，普通节点是「卡片 + 行」。 */
 			function renderCell(n, depth) {
+				/* 元素框不管落在哪种上下文里，都画成「一个框 + 框里的普通节点」 */
+				if (isFrameTpl(n)) {
+					const wrap = el("div", "ff-cell");
+					wrap.dataset.depth = String(depth);
+					wrap.append(renderFrameUnit(n, depth));
+					return wrap;
+				}
 				const { pseudo, media, rest } = unitRows(n);
 				const cell = el("div", "ff-cell");
 				cell.dataset.depth = String(depth);
@@ -7934,6 +7950,10 @@ function openImageNodePicker(n, mode) {
 			}
 			/** 一格里面的一行：标题 + 正文；自己还有下级就再缩进一层（不再套框）。 */
 			function renderField(n, depth) {
+				/* 元素框里的节点要跟普通节点**长得一样**（2026-12-10 用户：
+				 * 「节点就是节点，不管用不用于主体，节点本身应该都是一样的，只是外面多一个框」）
+				 * ⇒ 遇到框，不用"字段"样式，直接把里面的节点按正常单元画出来。 */
+				if (isFrameTpl(n)) return renderFrameUnit(n, depth);
 				const { pseudo, media, rest } = unitRows(n);
 				if (String(n.template || "") === "character-module") {
 					for (const k of media) { try { k.__fixed = true; } catch { /* 忽略 */ } }
@@ -7950,8 +7970,30 @@ function openImageNodePicker(n, mode) {
 				}
 				return f;
 			}
+			/**
+			 * 元素框：一个**框**（标题 + 虚线/实线边）里装着若干**普通节点**。
+			 * 框内节点走 renderUnit —— 跟画布上任何其它节点完全一样的卡片、一样的操作、一样的编辑方式，
+			 * 唯一的区别就是它们外面多了这个框（2026-12-10 用户定的形态）。
+			 */
+			function renderFrameUnit(n, depth) {
+				const unit = el("div", "ff-unit ff-frame-unit");
+				unit.dataset.depth = String(depth);
+				const frame = el("div", "ff-frame");
+				frame.append(nodeCardEl(n));
+				const kids = el("div", "ff-frame-kids");
+				for (const k of (Array.isArray(n.children) ? n.children : [])) {
+					if (!k) continue;
+					kids.append(renderUnit(k, depth + 1));
+				}
+				if (!kids.children.length) kids.append(el("div", "ff-frame-empty", "空框：点 ＋ 加一个文字节点"));
+				frame.append(kids);
+				unit.append(frame);
+				return unit;
+			}
 			/** 一个单元：没有下级 = 一张卡；有下级 = 大框 + 格子。 */
 			function renderUnit(n, depth) {
+				/* 元素框：框里是**普通节点**，跟画布上别处长得一模一样（2026-12-10 用户） */
+				if (isFrameTpl(n)) return renderFrameUnit(n, depth);
 				const { pseudo, media, rest } = unitRows(n);
 				const real = media.concat(rest);   // 媒体在前：模块先看图/音，再读文字
 				const unit = el("div", "ff-unit");
