@@ -10576,7 +10576,9 @@ function openImageNodePicker(n, mode) {
 						: folder
 							? h("button", { className: "ff-crumb", onClick: () => setFolder("") }, "← 素材库")
 							: h("span", { className: "ff-docs-hd" }, "素材库"),
-					["项目", "角色"].map((tab) => h("button", {
+					/* 页签在三个分支里各画一次（项目 / 角色 / 画风），列表必须一致 ——
+					 * 2026-12-10 用户报「画风有时候看不到」：项目那一栏漏了「画风」。 */
+					["项目", "角色", "画风"].map((tab) => h("button", {
 						key: "tab-" + tab,
 						className: "ff-btn" + (libTab === tab ? " p" : ""),
 						onClick: () => { setLibTab(tab); setFolder(""); setRoleOnly(false); setFilter("all"); },
