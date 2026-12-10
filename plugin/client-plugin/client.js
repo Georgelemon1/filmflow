@@ -1844,6 +1844,9 @@ button.ff-tpl-it:hover{background:var(--dsw-alias-bg-layer-2)}
 .ff-frame{border:1px solid var(--dsw-alias-border-l2);border-radius:12px;padding:8px 8px 10px;background:transparent}
 .ff-frame-kids{display:flex;flex-direction:column;gap:10px;margin-top:6px}
 .ff-frame-empty{font-size:11.5px;color:var(--dsw-alias-label-secondary);padding:6px 2px}
+/* 框的标题卡不画自己的边：整框只有一层轮廓（2026-12-10 用户：多了一层框） */
+.ff-frame-hd{border-color:transparent !important;background:transparent !important;box-shadow:none !important}
+.ff-frame-hd .ff-node-bd{display:none}
 .ff-field > .ff-node{display:grid;grid-template-columns:78px minmax(0,1fr);column-gap:12px;align-items:start;
   width:100%;box-sizing:border-box}
 .ff-field > .ff-node > .ff-node-hd{grid-column:1;padding-right:0;white-space:normal}
@@ -5877,10 +5880,13 @@ function openImageNodePicker(n, mode) {
 						 * 空数组 = 这个模板不收任何子节点。身份/模型/生成/剧本这类节点
 						 * 从此连加号都不出现，不用点开才发现"一个都没有"。
 						 */
-						/* 角色模块（2026-12-09 用户：「只能新建文字模块」）：
-						 * 它下面不再有可建的子节点 —— 加文字用「＋块」，图片/音色是固定成员。 */
+						/* 角色模块 / 单套画风：结构是固定的
+						 * （模块=文字块+图片+音色；画风=口径+参考图），不给 ＋。
+						 * 场景·单个 / 道具·单个：只给「图片节点」（参考图），别的口子不给。 */
+						const NO_ADD_TEMPLATES = ["character-module", "look-one"];
+						const MEDIA_ONLY_TEMPLATES = ["scene-one", "prop-one"];
 						const showAdd = (!Array.isArray(n.canAdd) || n.canAdd.length > 0)
-							&& String(n.template || "") !== "character-module";
+							&& !NO_ADD_TEMPLATES.includes(String(n.template || ""));
 						if (showAdd) {
 							const add = el("button", "ff-op", "＋");
 							add.title = "新建节点";
@@ -6804,13 +6810,23 @@ function openImageNodePicker(n, mode) {
 			async function addChildUnder(parent, tpl) {
 				closeLayer(".ff-tpl");
 				const done = structure({ type: "add", at: parent.key || "", template: tpl.id });
-				/* 2026-12-09：四种元素主体（单个角色/单个场景/单个道具/单套画风）建出来都是空标题，直接进改名 */
+				/* 2026-12-09：元素主体（角色/场景/道具/画风）建出来是空标题，直接进改名 */
 				if (!["frame-character", "character-module", "scene-one", "prop-one", "look-one"].includes(String(tpl.id))) return done;
-				await Promise.resolve(done);
-				await new Promise((r) => setTimeout(r, 250));
-				const empty = [...document.querySelectorAll(".ff-node:not(.pseudo)")]
-					.find((x) => { const e = x.querySelector(".ff-node-t"); return e && !String(e.textContent || "").trim(); });
-				const tEl = empty && empty.querySelector(".ff-node-t");
+				const r = await Promise.resolve(done);
+				await new Promise((res) => setTimeout(res, 250));
+				/*
+				 * 按**刚建出来的 key** 找那个节点（宿主返回了 key）。
+				 * 原来找"第一个空标题节点"，等于在整张画布上瞎找 —— 画布里本来就有一个空标题节点时，
+				 * 改名焦点会落到别人身上（用户 2026-12-10 看到的那个空框 + 「sc」就是这么来的）。
+				 */
+				const key = String((r && r.key) || "");
+				const sel = key ? '.ff-node[data-ffkey="' + key.replace(/"/g, '\\"') + '"]' : "";
+				let nodeEl = sel ? document.querySelector(sel) : null;
+				if (!nodeEl) {
+					nodeEl = [...document.querySelectorAll(".ff-node:not(.pseudo)")]
+						.find((x) => { const e = x.querySelector(".ff-node-t"); return e && !String(e.textContent || "").trim(); }) || null;
+				}
+				const tEl = nodeEl && nodeEl.querySelector(".ff-node-t");
 				if (tEl) tEl.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
 				return done;
 			}
@@ -6987,8 +7003,18 @@ function openImageNodePicker(n, mode) {
 				}
 
 				const menu = el("div", "ff-tpl");
+				/*
+				 * 标题：节点名字 → 模板名 → 「未命名」。
+				 * 绝不回落到内部 key（用户 2026-12-10：「名字叫做 SC 又是什么意思」——
+				 * 空标题节点的 key 是 sc/lk/p，不能当人名给用户看）。
+				 */
+				const parentTplTitle = (() => {
+					const t = (Array.isArray(list) ? list : []).find((x) => String(x.id) === String(parent.template || ""));
+					return String((t && t.title) || "").trim();
+				})();
+				const parentLabel = String(parent.title || "").trim() || parentTplTitle || "未命名";
 				menu.append(el("div", "ff-tpl-hd",
-					parentRole === "root" ? "在项目顶层新建一个节点" : "在「" + (parent.title || parent.key) + "」下面新建"));
+					parentRole === "root" ? "在项目顶层新建一个节点" : "在「" + parentLabel + "」下面新建"));
 
 				/*
 				 * 搜索 + 平铺（2026-10-29 story/board 分组撤掉）。
@@ -7024,7 +7050,7 @@ function openImageNodePicker(n, mode) {
 				/* 人物容器下只能建「角色模块」（2026-12-09 用户：「不应该只能建人物模块吗」）：
 				 * 不给「自定义节点」这种别的口子。 */
 				const parentTpl = String((parent && parent.template) || "");
-				if (parentTpl !== "character" && parentTpl !== "frame-character" && parentTpl !== "character-module") menu.append(custom);
+				if (!["character", "frame-character", "character-module", "scene-one", "prop-one", "look-one"].includes(parentTpl)) menu.append(custom);
 
 				/*
 				 * 人物 ＋ 的第二个选项（2026-12-09 用户）：「新建人物」和「直接使用角色库里面的某个角色」。
@@ -7057,9 +7083,16 @@ function openImageNodePicker(n, mode) {
 				const renderList = (kw) => {
 					listBox.innerHTML = "";
 					const q = String(kw || "").trim().toLowerCase();
-					const hit = legal.filter((t) => !q
-						|| String(t.title || "").toLowerCase().includes(q)
-						|| String(t.note || "").toLowerCase().includes(q));
+					/*
+					 * 场景·单个 / 道具·单个：下面只该有「图片节点」（就是这个主体的参考图），
+					 * 不给音频、空白、自定义这些口子（用户 2026-12-10：「为什么还能独立增删」）。
+					 */
+					const MEDIA_ONLY = ["scene-one", "prop-one"].includes(parentTpl);
+					const hit = legal
+						.filter((t) => !MEDIA_ONLY || String(t.id) === "media-image")
+						.filter((t) => !q
+							|| String(t.title || "").toLowerCase().includes(q)
+							|| String(t.note || "").toLowerCase().includes(q));
 					/*
 					 * 剪辑节点（2026-12-04 用户：「应该从分镜脚本节点后面新建」）：
 					 * 它不是节点、不在模板库里，所以单独挂一项。开/关写 project.json 的 clip 标记。
@@ -7979,7 +8012,10 @@ function openImageNodePicker(n, mode) {
 				const unit = el("div", "ff-unit ff-frame-unit");
 				unit.dataset.depth = String(depth);
 				const frame = el("div", "ff-frame");
-				frame.append(nodeCardEl(n));
+				/* 框自己那张卡只当标题用：去掉它自己的边，否则就是"框套框"（2026-12-10 用户：多了一层框） */
+				const head = nodeCardEl(n);
+				head.className += " ff-frame-hd";
+				frame.append(head);
 				const kids = el("div", "ff-frame-kids");
 				for (const k of (Array.isArray(n.children) ? n.children : [])) {
 					if (!k) continue;
