@@ -476,8 +476,19 @@ export function inferRole(raw, opts = {}) {
  * 有了 children，`人物` 在别的地方建不出来，`视频提示词` 也塞不进角色模块。
  */
 const TEMPLATE_IDENTITY = {
-  character: { kind: 'aggregate', children: ['character-module'] },
-  /* 角色模块：文字块是一个 md 里的 ## 小节，固定挂图片/音频两个媒体子节点 */
+  character: { kind: 'aggregate', children: ['frame-character'] },
+  /*
+   * 2026-12-10 用户定：主体 =「元素框 + 普通节点」。
+   * 框只承载**名字**（分镜里写这个名字就命中它），框里的图片/音频/文字都是普通节点，
+   * 各自能被单独引用、单独删改。
+   */
+  'frame-character': {
+    kind: 'aggregate',
+    masters: ['character'],
+    children: [],
+    label: '角色',
+  },
+  /* 角色模块：迁移前的旧形态，留着让老数据还能认出来（2026-12-10 起不再新建） */
   'character-module': {
     kind: 'aggregate',
     masters: ['character'],
@@ -612,15 +623,23 @@ export const TEMPLATE_CHILDREN = {
     'worldview', 'cognition',
     'blank',
   ],
-  character: ['character-module'],
+  character: ['frame-character'],
   /* 2026-11-05：场景/道具改成"主体容器"（一个场景/道具一个节点，标题=名字） */
   scene: ['scene-one'],
   props: ['prop-one'],
   look: ['look-one'],
-  /* 2026-12-02 用户：画风节点是容器 → 画风一 → [口径, 参考图] 两格平行 */
-  'look-one': ['look-text', 'media-image'],
+  /*
+   * 2026-12-10 用户定：主体 =「元素框 + 普通节点」。
+   * 角色框里是普通节点：图片/音频建框时铺好（各一个），用户能再加的只有「文字」。
+   * 风格 / 场景 / 道具本来就是空壳框（look-one / scene-one / prop-one），子节点同样是普通节点。
+   */
+  'frame-character': ['frame-text'],
+  'look-one': ['look-text', 'frame-text', 'media-image'],
+  'scene-one': ['frame-text', 'media-image'],
+  'prop-one': ['frame-text', 'media-image'],
   /* 角色模块下面**没有用户能建的子节点**（2026-12-09 用户：「只能新建文字模块」）：
-   * 图片/音色是建模块时内部铺的固定成员，文字走「＋块」写在同一个 md 里。 */
+   * 图片/音色是建模块时内部铺的固定成员，文字走「＋块」写在同一个 md 里。
+   * 2026-12-10 起被元素框取代 —— 这条只留给还没迁移的旧数据。 */
   'character-module': [],
   worldview: ['blank'],
   /*
@@ -751,7 +770,14 @@ export function canAddUnder(parentRaw, templates, opts = {}) {
   if (parentKey) {
     for (const t of list) {
       const uu = Array.isArray(t && t.usableUnder) ? t.usableUnder : [];
-      if (uu.includes(parentKey)) ids.push(String(t.id));
+      if (!uu.includes(parentKey)) continue;
+      /*
+       * 元素框（2026-12-10 用户定）：图片/音频是**建框时铺好**的（各一个），
+       * 用户能再加的只有「文字」。所以 usableUnder 仍然允许它们落盘（身份/placement 检查要用），
+       * 但**菜单里不列** —— 少一个"要不要再加一张图"的岔路。
+       */
+      if (/^frame-/.test(String(parentKey)) && /^media-/.test(String(t.id))) continue;
+      ids.push(String(t.id));
     }
   }
   ids = [...new Set(ids)];
