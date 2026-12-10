@@ -11,7 +11,7 @@ files:
 extraResources:
   - from: runtime
     to: runtime
-  - from: ../standalone
+  - from: E:\deepseek harness workspace1\plugins\dsh-filmflow\standalone
     to: standalone
     filter:
       - "**/*"

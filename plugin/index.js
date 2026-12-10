@@ -18014,11 +18014,16 @@ const pBool = (desc) => ({ type: 'boolean', description: desc });
          *   判据只看**条数**和文件名，不给像素。
          */
         if (String(n.template || '') === 'media-image') {
-          const k = (n.mediaImages || []).length;
+          const imgs = Array.isArray(n.mediaImages) ? n.mediaImages : [];
+          const latest = n.media && n.media.latest && n.media.latest.src ? String(n.media.latest.src) : '';
+          const extra = latest && !imgs.some((im) => String(im.src) === latest) ? latest : '';
+          /* 生成的图只在 latest 里、不在 mediaImages 里（2026-12-10）：别再说「图 空」 */
+          const k = imgs.length + (extra ? 1 : 0);
           if (!k) bits.push('图 空（这个图片节点还没绑图）');
           else {
-            const names = (n.mediaImages || []).slice(0, 3).map((im) => String(im.src || '').split('/').pop());
-            bits.push('图 ' + k + ' 张（' + names.join(' / ') + (k > 3 ? ' …' : '') + '）');
+            const names = imgs.slice(0, 3).map((im) => String(im.src || '').split('/').pop());
+            if (extra) names.push(String(extra).split('/').pop());
+            bits.push('图 ' + k + ' 张（' + names.slice(0, 3).join(' / ') + (k > 3 ? ' …' : '') + '）');
           }
         }
         /*
@@ -18029,7 +18034,8 @@ const pBool = (desc) => ({ type: 'boolean', description: desc });
           const picKid = (n.children || []).concat(n.content || []).some((c) => /media-image/.test(String(c.template || '')));
           bits.push(picKid ? '配图节点 有' : '配图节点 无（要给它绑图，先建一个「图片节点」）');
         }
-        if (n.media && n.media.latest && n.media.latest.src) {
+        /* 图片节点的「成片」已经并进上面那行「图 N 张」了，别再重复一遍 */
+        if (n.media && n.media.latest && n.media.latest.src && String(n.template || '') !== 'media-image') {
           bits.push('成片 有（' + String(n.media.latest.src).split('/').pop() + '）');
         }
         if (n.stale === 'stale') bits.push('⚠过期（去看一眼，不一定要改）');
@@ -18150,17 +18156,32 @@ const pBool = (desc) => ({ type: 'boolean', description: desc });
      * 这里按**条数 + 文件名**说清楚，绝对路径给出来（**你能用 read_image 看图**，要确认内容就直接看）。
      */
     if (String(n.template || '') === 'media-image') {
-      const k = (n.mediaImages || []).length;
-      if (!k) {
-        L.push('节点里的图：**空** —— 这个图片节点还没绑图（不是"没做完"，是"没有图"）');
+      const imgs = Array.isArray(n.mediaImages) ? n.mediaImages : [];
+      /*
+       * ★ 2026-12-10（用户：「Agent 读画布上图片的能力有问题」）：
+       * **生成出来的图不在 mediaImages 里**（那里面只放参考图/上传的图），它只记在
+       * media.latest。以前这个分支只念 mediaImages ⇒ 刚生成完、画布上明明有图，
+       * 报告却说「节点里的图：空」，agent 于是当成空节点。
+       * ⇒ 先把「画布上这张图」（latest）单独说清楚，再列参考图清单。
+       */
+      const latest = n.media && n.media.latest && n.media.latest.src ? String(n.media.latest.src) : '';
+      const inList = latest && imgs.some((im) => String(im.src) === latest);
+      if (latest && !inList) {
+        const absL = join(p.root, ...latest.split('/'));
+        L.push('画布上这张图：' + latest + '　' + (existsSync(absL) ? '（在盘上）' : '（⚠ 文件不在了）') + '　' + absL);
+        L.push('  ↑ 节点里现在显示的就是这张（最近一次生成/上传）；要看画面内容就 read_image 这个绝对路径');
+      }
+      if (!imgs.length) {
+        if (!latest) L.push('节点里的图：**空** —— 这个图片节点还没绑图（不是"没做完"，是"没有图"）');
+        else L.push('参考图：无（只有上面那张生成的图）');
       } else {
-        L.push('节点里的图：' + k + ' 张');
-        for (const im of (n.mediaImages || []).slice(0, 8)) {
+        L.push('节点里的图：' + imgs.length + ' 张');
+        for (const im of imgs.slice(0, 8)) {
           const rel = String(im.src || '');
           const abs = join(p.root, ...rel.split('/'));
           L.push('  · ' + rel + '　' + (existsSync(abs) ? '（在盘上）' : '（⚠ 文件不在了）') + '　' + abs);
         }
-        if (k > 8) L.push('  …还有 ' + (k - 8) + ' 张（board 里能看到总数）');
+        if (imgs.length > 8) L.push('  …还有 ' + (imgs.length - 8) + ' 张（board 里能看到总数）');
         L.push('  ↑ 要确认"是不是想要的那张"，用 read_image 看上面那张的绝对路径');
       }
     } else if (n.media && n.media.latest && n.media.latest.src) {
@@ -18989,6 +19010,9 @@ const pBool = (desc) => ({ type: 'boolean', description: desc });
           'Seedream 图片提示词要简洁（官方：简洁精确优于堆词），要渲染的文字放双引号。',
           '写 2.5 的提示词请按 docs/sd25-pe-SKILL.md 的模板重组；画幅/时长/分辨率不要写进提示词正文。',
           '',
+          '**画幅比例用 `ratio` 参数传**（16:9 / 9:16 / 4:3 / 3:4 / 1:1）：图片按它算像素尺寸，视频就是画幅。',
+          '用户说"图片要跟视频一个比例"时，就把视频那个比例写进图片节点的 `ratio` —— 别回答说接口没有这个参数。',
+          '',
           '**图片节点有两栏，别写混（2026-11-10）**：',
           '· `stylePrompt`（风格提示词）= 画风口径，画风 / 色调 / 质感全写这一栏，' +
           '它会被拼在画面描述**前面**，并且宿主会把 `lookKey` 指向的画风节点绑的参考图自动带进模型；',
@@ -19005,6 +19029,7 @@ const pBool = (desc) => ({ type: 'boolean', description: desc });
             lookKey: pStr('图片节点专用：引用哪个「单套画风」节点（key）。不填则全片唯一画风自动认'),
             model: pStr('可选：图片 seedream_5.0_pro；视频 Seedance_2.5 / seedance2.0_vision 等'),
             resolution: pStr('可选：图片 1K/2K/4K；视频 480p/720p/1080p'),
+            ratio: pStr('可选：画幅比例 16:9 / 9:16 / 4:3 / 3:4 / 1:1（图片按它算像素尺寸；视频就是画幅）。用户要"跟视频一致"就传视频那个比例'),
             durationSec: pNum('可选：视频时长（秒）'),
             why: pStr('为什么这么写 —— 用户要看的那一句'),
           },
@@ -19026,6 +19051,7 @@ const pBool = (desc) => ({ type: 'boolean', description: desc });
               ...(args.lookKey ? { lookKey: String(args.lookKey) } : {}),
               ...(args.model ? { model: String(args.model) } : {}),
               ...(args.resolution ? { resolution: String(args.resolution) } : {}),
+              ...(args.ratio ? { ratio: String(args.ratio).replace(/：/g, ':').trim() } : {}),
               ...(args.durationSec ? { durationSec: Number(args.durationSec) } : {}),
             },
           });

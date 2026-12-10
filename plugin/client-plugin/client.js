@@ -1848,6 +1848,9 @@ button.ff-tpl-it:hover{background:var(--dsw-alias-bg-layer-2)}
 .ff-cell .ff-media-refops .ff-media-addimg{font-size:11px;padding:3px 10px;border-radius:999px;background:transparent;color:var(--dsw-alias-label-secondary)}
 .ff-cell .ff-media-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .ff-cell .ff-media-row .ff-media-pick{height:28px;font-size:11.5px;border-radius:7px;max-width:100%}
+/* 下拉别被压扁（2026-12-10 用户：「貌似还改不了比例」）：实测这两个 select 被 flex 挤到
+ * 13px / 32px，文字只露一截（看着像「169 / 1K」），点开才知道能选。给个最小宽度，装不下就换行。 */
+.ff-cell .ff-media-row .ff-media-pick{flex:0 0 auto;min-width:110px}
 .ff-cell .ff-media-sel{flex:1 1 120px;min-width:0}
 .ff-cell .ff-media-sel-in{min-width:0;width:100%;max-width:none;height:28px;font-size:11.5px}
 .ff-cell .ff-media-ctrls{max-width:none}
@@ -6594,15 +6597,24 @@ function openImageNodePicker(n, mode) {
 							? (capNow.resolutions || ["480p", "720p"])
 							: (Array.isArray(capNow.tiers) && capNow.tiers.length ? capNow.tiers : ["1K", "2K", "4K"]);
 						const combo = el("select", "ff-media-pick");
+						/*
+						 * ★ 2026-12-10（用户：「貌似还改不了比例」）：
+						 * 原来判断"选上了没有"用的是 `combo.querySelector("option[selected]")` ——
+						 * 查的是**属性**，而上面 `op.selected = true` 只改 DOM 属性（selectedness），
+						 * 不会写出 `selected` 这个 attribute ⇒ 永远查不到 ⇒ 每次都把第一项
+						 * （16:9 / 1K）选回去。界面上看着就是"选了 9:16，一刷新又变回 16:9"。
+						 * ⇒ 用 matched 记结果，别再查 attribute。
+						 */
+						let matched = false;
 						for (const r0 of rOpts) {
 							for (const s0 of resOpts) {
 								const op = el("option", undefined, r0 + " / " + s0);
 								op.value = r0 + "|" + s0;
-								if (r0 === String(media.ratio || "") && s0 === String(media.resolution || "")) op.selected = true;
+								if (r0 === String(media.ratio || "") && s0 === String(media.resolution || "")) { op.selected = true; matched = true; }
 								combo.append(op);
 							}
 						}
-						if (!combo.querySelector("option[selected]") && combo.options.length) combo.options[0].selected = true;
+						if (!matched && combo.options.length) combo.options[0].selected = true;
 						/*
 						 * 同上：比例/清晰度没存过时，别让下拉随便显示一个值（那会让人以为按它生成）。
 						 * 明确写「未设置」并说明生成时的默认值。选它等于不改（"" 不提交）。
