@@ -1637,6 +1637,9 @@ function cardProject(card) {
 .ff-node.untitled .ff-node-t{display:inline-block;min-width:88px;min-height:20px;padding:2px 6px;
   border:1px dashed var(--dsw-alias-border-l2);border-radius:4px;vertical-align:middle}
 .ff-node.untitled .ff-node-t:hover{border-color:var(--dsw-alias-brand-primary)}
+/* 空标题框里给一个淡字「未命名」（2026-12-10 用户：「这个是干什么的」——
+ * 光一个虚线空框看不出是个还没起名的节点）：只在空着时显示，进改名就消失。 */
+.ff-node.untitled .ff-node-t:empty::before{content:"未命名";opacity:.4;font-weight:400}
 /* 「选择文件」—— 参考资料唯一的交互入口（2026-11-02） */
 .ff-refs-pick{margin-top:6px;padding:4px 8px;border-radius:6px;cursor:pointer;font-size:11.5px;
   border:1px solid var(--dsw-alias-border-l2);color:var(--dsw-alias-label-primary);display:inline-block}
@@ -1847,6 +1850,8 @@ button.ff-tpl-it:hover{background:var(--dsw-alias-bg-layer-2)}
 /* 框的标题卡不画自己的边：整框只有一层轮廓（2026-12-10 用户：多了一层框） */
 .ff-frame-hd{border-color:transparent !important;background:transparent !important;box-shadow:none !important}
 .ff-frame-hd .ff-node-bd{display:none}
+/* 框外面那层格子不要再画边：框本身已经是那一层（2026-12-10 用户：中间多一层） */
+.ff-cell-frame{border:0 !important;padding:0 !important;background:transparent !important;border-radius:0 !important}
 .ff-field > .ff-node{display:grid;grid-template-columns:78px minmax(0,1fr);column-gap:12px;align-items:start;
   width:100%;box-sizing:border-box}
 .ff-field > .ff-node > .ff-node-hd{grid-column:1;padding-right:0;white-space:normal}
@@ -5880,11 +5885,10 @@ function openImageNodePicker(n, mode) {
 						 * 空数组 = 这个模板不收任何子节点。身份/模型/生成/剧本这类节点
 						 * 从此连加号都不出现，不用点开才发现"一个都没有"。
 						 */
-						/* 角色模块 / 单套画风：结构是固定的
-						 * （模块=文字块+图片+音色；画风=口径+参考图），不给 ＋。
-						 * 场景·单个 / 道具·单个：只给「图片节点」（参考图），别的口子不给。 */
-						const NO_ADD_TEMPLATES = ["character-module", "look-one"];
-						const MEDIA_ONLY_TEMPLATES = ["scene-one", "prop-one"];
+						/* 角色模块：结构是固定的（模块=文字块+图片+音色），不给 ＋。
+						 * 元素框（角色框/单套画风/场景·单个/道具·单个）不在此列：
+						 * 2026-12-10 用户定的是「元素框 + 普通节点」，框里的节点可以加、可以删。 */
+						const NO_ADD_TEMPLATES = ["character-module"];
 						const showAdd = (!Array.isArray(n.canAdd) || n.canAdd.length > 0)
 							&& !NO_ADD_TEMPLATES.includes(String(n.template || ""));
 						if (showAdd) {
@@ -7004,15 +7008,12 @@ function openImageNodePicker(n, mode) {
 
 				const menu = el("div", "ff-tpl");
 				/*
-				 * 标题：节点名字 → 模板名 → 「未命名」。
+				 * 标题：节点名字 → 「未命名」。
 				 * 绝不回落到内部 key（用户 2026-12-10：「名字叫做 SC 又是什么意思」——
-				 * 空标题节点的 key 是 sc/lk/p，不能当人名给用户看）。
+				 * 空标题节点的 key 是 sc/lk/p，不能当人名给用户看）；也不拿模板名凑，
+				 * 那会让一个还没起名的框看起来像叫「单个场景」。
 				 */
-				const parentTplTitle = (() => {
-					const t = (Array.isArray(list) ? list : []).find((x) => String(x.id) === String(parent.template || ""));
-					return String((t && t.title) || "").trim();
-				})();
-				const parentLabel = String(parent.title || "").trim() || parentTplTitle || "未命名";
+				const parentLabel = String(parent.title || "").trim() || "未命名";
 				menu.append(el("div", "ff-tpl-hd",
 					parentRole === "root" ? "在项目顶层新建一个节点" : "在「" + parentLabel + "」下面新建"));
 
@@ -7037,11 +7038,11 @@ function openImageNodePicker(n, mode) {
 				custom.addEventListener("click", (ev) => {
 					ev.stopPropagation();
 					closeLayer(".ff-tpl");
-					const where = parentRole === "root" ? "项目顶层" : "「" + (parent.title || parent.key) + "」";
+					const where = parentRole === "root" ? "项目顶层" : "「" + (String(parent.title || "").trim() || "未命名") + "」";
 					const text = [
 						"（片厂）我在 " + where + " 点了「自定义节点」，想在这里加一个新节点。",
 						"项目：" + activeRoot(),
-						"父节点 key：" + (parent.key || "（顶层）"),
+						"父节点：" + (String(parent.title || "").trim() || "（顶层）"),
 						"请先只回一句「想建什么节点？」，然后按宪法 §九 一步一步问清楚；现有节点能干的活先建议复用，别硬造。",
 						"定下来后用 filmflow_template_save 存进模板库，并挂在这一步下面。",
 					].join("\n");
@@ -7083,13 +7084,7 @@ function openImageNodePicker(n, mode) {
 				const renderList = (kw) => {
 					listBox.innerHTML = "";
 					const q = String(kw || "").trim().toLowerCase();
-					/*
-					 * 场景·单个 / 道具·单个：下面只该有「图片节点」（就是这个主体的参考图），
-					 * 不给音频、空白、自定义这些口子（用户 2026-12-10：「为什么还能独立增删」）。
-					 */
-					const MEDIA_ONLY = ["scene-one", "prop-one"].includes(parentTpl);
 					const hit = legal
-						.filter((t) => !MEDIA_ONLY || String(t.id) === "media-image")
 						.filter((t) => !q
 							|| String(t.title || "").toLowerCase().includes(q)
 							|| String(t.note || "").toLowerCase().includes(q));
@@ -7950,7 +7945,7 @@ function openImageNodePicker(n, mode) {
 			function renderCell(n, depth) {
 				/* 元素框不管落在哪种上下文里，都画成「一个框 + 框里的普通节点」 */
 				if (isFrameTpl(n)) {
-					const wrap = el("div", "ff-cell");
+					const wrap = el("div", "ff-cell ff-cell-frame");
 					wrap.dataset.depth = String(depth);
 					wrap.append(renderFrameUnit(n, depth));
 					return wrap;
