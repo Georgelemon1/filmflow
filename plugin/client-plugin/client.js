@@ -1737,7 +1737,13 @@ function cardProject(card) {
  * padding 属于按钮容器，鼠标从节点滑向按钮的途中一直在 hover 区里，
  * 不会「一离开节点按钮就消失，离得远还点不着」（用户 2026-11-03）。
  */
-.ff-node-ops{position:absolute;left:100%;margin-left:0;padding-left:8px;top:0;
+/*
+ * 按钮条的宽度必须写死成 max-content（2026-12-10 用户：「你是怎么想出这么丑的排版的」）：
+ * 绝对定位 + left:100% / right:6px 时 width:auto 是 shrink-to-fit，
+ * 可用宽度算出来是 0，于是整条被压到"一个字"宽 —— 单字按钮看着正常，
+ * 两个字的「入库」就被挤成竖排两行。
+ */
+.ff-node-ops{position:absolute;left:100%;margin-left:0;padding-left:8px;top:0;width:max-content;
   display:none;gap:2px;align-items:center;z-index:3}
 /* 表格节点太宽：钉在标题行右端，并给标题留出按钮的位置 */
 .ff-node.tbl .ff-node-ops{left:auto;right:0;margin-left:0;top:0}
@@ -1753,7 +1759,10 @@ function cardProject(card) {
 .ff-node:hover .ff-node-ops,.ff-node.ops-on .ff-node-ops{display:flex}
 button.ff-op{font:11px/1 inherit;padding:2px 5px;border-radius:5px;cursor:pointer;
   border:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-base);
-  color:var(--dsw-alias-label-secondary)}
+  color:var(--dsw-alias-label-secondary);
+  /* 一行、不压缩、高度统一（单字 = 20×20 方块，两个字的「入库」按字数变宽） */
+  box-sizing:border-box;white-space:nowrap;flex:0 0 auto;min-width:20px;height:20px;padding:0 5px;
+  display:inline-flex;align-items:center;justify-content:center}
 button.ff-op:hover{color:var(--dsw-alias-brand-primary);border-color:var(--dsw-alias-brand-primary)}
 
 /* 「N 个子节点（点开）」折叠开关 —— 子节点太多时的默认形态 */
@@ -1850,6 +1859,7 @@ button.ff-tpl-it:hover{background:var(--dsw-alias-bg-layer-2)}
 /* 框的标题卡不画自己的边：整框只有一层轮廓（2026-12-10 用户：多了一层框） */
 .ff-frame-hd{border-color:transparent !important;background:transparent !important;box-shadow:none !important}
 .ff-frame-hd .ff-node-bd{display:none}
+.ff-frame-hd .ff-node-t,.ff-frame-hd .ff-sub,.ff-frame-hd .ff-node-no{display:none}
 /* 框外面那层格子不要再画边：框本身已经是那一层（2026-12-10 用户：中间多一层） */
 .ff-cell-frame{border:0 !important;padding:0 !important;background:transparent !important;border-radius:0 !important}
 .ff-field > .ff-node{display:grid;grid-template-columns:78px minmax(0,1fr);column-gap:12px;align-items:start;
@@ -1866,6 +1876,19 @@ button.ff-tpl-it:hover{background:var(--dsw-alias-bg-layer-2)}
 .ff-field > .ff-node.media{display:flex;flex-direction:column;grid-template-columns:none}
 .ff-field .ff-node.media{border-color:transparent;background:transparent}
 .ff-cell .ff-node-bd,.ff-field .ff-node-bd{max-height:220px;overflow:auto;scrollbar-width:thin}
+/* 空着的文字节点 = 一个白框（2026-12-10 用户：「文字节点也要白框」，
+ * 「保持跟其他节点的样式、尺寸都一样」）：虚线 / 圆角 / 内距跟标题那个空框同一套，
+ * 底用页面底色（浅色主题就是白的），点一下就能写；不写「空」字。
+ * 放在 .ff-field 那几条之后，免得框里那行把边框和底色又抹掉。 */
+.ff-node-bd.empty.blankbox,
+.ff-field > .ff-node > .ff-node-bd.empty.blankbox{
+  display:inline-block;box-sizing:border-box;min-width:88px;min-height:20px;padding:2px 6px;
+  border:1px dashed var(--dsw-alias-border-l2) !important;border-radius:4px;
+  background:var(--dsw-alias-bg-base,#fff);
+  color:var(--dsw-alias-label-secondary);font-style:normal;opacity:1;
+  max-height:none;overflow:visible}
+.ff-node-bd.empty.blankbox:hover{border-color:var(--dsw-alias-brand-primary) !important;
+  color:var(--dsw-alias-label-primary)}
 .ff-leaf{flex:0 0 auto;width:300px}
 .ff-leaf > .ff-node{width:100%;box-sizing:border-box}
 .ff-leaf.media,.ff-leaf.tbl{width:auto}
@@ -5780,8 +5803,15 @@ function openImageNodePicker(n, mode) {
 						bd.textContent = body;
 						/* 2026-12-02 用户：「不要有收起功能」—— 正文不再折叠，永远全显示 */
 					} else {
+						/*
+						 * 空正文：能写的节点（文字节点）画成一个白框
+						 * （2026-12-10 用户：「文字节点也要白框」「跟其他节点的样式、尺寸都一样」），
+						 * 不再写一个「空」字；只读 / 没有源文件的照旧。
+						 */
 						bd.className += " empty";
-						bd.textContent = n.src ? "空" : "";
+						const writableBody = !n.readonly && (!!n.src || String(n.via || "") === "look");
+						if (writableBody) bd.classList.add("blankbox");
+						else bd.textContent = n.src ? "空" : "";
 					}
 					/* 画风主体没有源文件，但正文照样要能在这里改（保存走 via:look，宿主整组写回画风列） */
 					if ((n.src || String(n.via || "") === "look") && !hasSections && !n.readonly) {
@@ -6102,10 +6132,10 @@ function openImageNodePicker(n, mode) {
 				/* 标题行：编号 + 标题 + 结构操作 */
 				const hd = el("div", "ff-node-hd");
 				/*
-				 * 图片节点不再显示标题（用户 2026-11-06）：自动建出来的参考图容器名字就是「<主体> 参考图」，
-				 * 上游主体已经写着；用户自己起的名字（不带「参考图」后缀）照旧显示。
+				 * 媒体节点不显示任何标题（2026-12-10 用户：「图片和音频上不要标注任何可编辑的文字」）。
+				 * 标题只对文字节点有意义；图片/音频靠预览本身认，操作靠按钮。
 				 */
-				const hideTitle = /参考图\s*$/.test(String(n.title || ""));
+				const hideTitle = true;
 				if (hideTitle) {
 					hd.append(el("span", "ff-node-no", n.no ? String(n.no) : ""));
 					d.className += " notitle";
@@ -6811,28 +6841,45 @@ function openImageNodePicker(n, mode) {
 			 * 2026-11-02 用户：「点人物节点的加号之后，下游自动新建一个看起来完全空白的节点」。
 			 * ⇒ 人物·单人建出来是**空标题**，这里顺手进入改名状态，人直接填名字。
 			 */
+			/*
+			 * 建节点这段时间里，＋ 再点也不理（2026-12-10）：
+			 * 片场整棵树要等一次 state 才重画，大项目几秒钟；用户看不到任何动静就会
+			 * 接着点 ＋ —— 一次点了三下，画布上就多出三个一模一样的空框。
+			 */
+			let FF_ADDING = false;
 			async function addChildUnder(parent, tpl) {
 				closeLayer(".ff-tpl");
-				const done = structure({ type: "add", at: parent.key || "", template: tpl.id });
+				if (FF_ADDING) return;
+				FF_ADDING = true;
+				let r = null;
+				try {
+					r = await structure({ type: "add", at: parent.key || "", template: tpl.id });
+				} finally {
+					FF_ADDING = false;
+				}
 				/* 2026-12-09：元素主体（角色/场景/道具/画风）建出来是空标题，直接进改名 */
-				if (!["frame-character", "character-module", "scene-one", "prop-one", "look-one"].includes(String(tpl.id))) return done;
-				const r = await Promise.resolve(done);
-				await new Promise((res) => setTimeout(res, 250));
+				if (!["frame-character", "character-module", "scene-one", "prop-one", "look-one"].includes(String(tpl.id))) return r;
 				/*
 				 * 按**刚建出来的 key** 找那个节点（宿主返回了 key）。
-				 * 原来找"第一个空标题节点"，等于在整张画布上瞎找 —— 画布里本来就有一个空标题节点时，
-				 * 改名焦点会落到别人身上（用户 2026-12-10 看到的那个空框 + 「sc」就是这么来的）。
+				 * 绝不退化成"找画布上第一个空标题节点" —— 画布里本来就有空框时，
+				 * 改名焦点会落到别人身上，新框就一直空着（用户 2026-12-10 连问三次就是这个）。
+				 * 节点要等画布重画才进 DOM（几秒），所以盯着它出现，最多等 30 秒。
 				 */
 				const key = String((r && r.key) || "");
-				const sel = key ? '.ff-node[data-ffkey="' + key.replace(/"/g, '\\"') + '"]' : "";
-				let nodeEl = sel ? document.querySelector(sel) : null;
-				if (!nodeEl) {
-					nodeEl = [...document.querySelectorAll(".ff-node:not(.pseudo)")]
-						.find((x) => { const e = x.querySelector(".ff-node-t"); return e && !String(e.textContent || "").trim(); }) || null;
+				if (!key) return r;
+				const sel = '.ff-node[data-ffkey="' + key.replace(/"/g, '\\"') + '"]';
+				const openRename = () => {
+					const nodeEl = document.querySelector(sel);
+					const tEl = nodeEl && nodeEl.querySelector(".ff-node-t");
+					if (!tEl) return false;
+					if (!tEl.querySelector(".ff-inline-rename")) tEl.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+					return true;
+				};
+				if (!openRename()) {
+					const timer = setInterval(() => { if (openRename()) clearInterval(timer); }, 300);
+					setTimeout(() => clearInterval(timer), 30000);
 				}
-				const tEl = nodeEl && nodeEl.querySelector(".ff-node-t");
-				if (tEl) tEl.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
-				return done;
+				return r;
 			}
 
 			/**
@@ -7221,7 +7268,9 @@ function openImageNodePicker(n, mode) {
 					});
 					return;
 				}
-				await runStructure(op);
+				/* 必须把宿主的结果**返回出去**：调用方要按 r.key 找刚建出来的那个节点
+				 * （2026-12-10 的空标题框就是这么来的 —— 这里吞掉了 key，改名只能瞎找）。 */
+				return await runStructure(op);
 			}
 
 			/** 真的发请求（删除的确认之后走这里）。返回宿主结果，失败返回 undefined。 */
