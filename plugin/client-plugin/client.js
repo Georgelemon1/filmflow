@@ -1256,7 +1256,8 @@ function buildEditNode(root) {
  */
 /** 是不是「元素框」的**框**（不是框里的文字节点）：画盒子、整框引用的认它。 */
 function isFrameTpl(n) {
-  return /^frame-(character|look|scene|prop)$/.test(String((n && n.template) || ""));
+  const t = String((n && n.template) || "");
+  return /^frame-(character|look|scene|prop)$/.test(t) || ["look-one", "scene-one", "prop-one"].includes(t);
 }
 
 /** 是不是「元素框」（角色框 + 迁移前的角色模块）：入库、＋、改名这些操作认它。 */
@@ -6210,7 +6211,7 @@ function openImageNodePicker(n, mode) {
 					/* 2026-12-08：凭什么显示哪张 —— 最新的那张。挂上来的图也参与比时间，胜出就打「参考图」角标 */
 					if (last.ref) {
 						box.className += " hasref";
-						box.append(el("div", "ff-media-ref-tag", "参考图"));
+						/* 角标已去掉：图片/音频上不要任何标注（2026-12-10） */
 					}
 				} else if (!last && type === "image" && refFirst) {
 					/* 没有生成图 → 预览框显示参考图；生成了新图就替换成生成图 */
@@ -6218,7 +6219,7 @@ function openImageNodePicker(n, mode) {
 					img.src = refSrc;
 					img.loading = "lazy";
 					box.className += " hasref";
-					box.append(img, el("div", "ff-media-ref-tag", "参考图"));
+					box.append(img);
 				} else if (last && type === "video") {
 					const v = el("video");
 					v.src = src;
@@ -6245,7 +6246,7 @@ function openImageNodePicker(n, mode) {
 							+ "&p=" + encodeURIComponent(String(refAuds[0].src || ""));
 					au.addEventListener("click", (ev) => ev.stopPropagation());
 					box.className += " hasref";
-					box.append(au, el("div", "ff-media-ref-tag", "参考音频"));
+					box.append(au);
 				} else {
 					box.className = "ff-media-empty";
 					box.style.width = boxW + "px";
